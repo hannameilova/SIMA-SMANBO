@@ -37,6 +37,7 @@ const NAVIGASI = [
         nama: "Stok Opname",
         url: "/stok-opname",
         ikon: ClipboardCheck,
+        sarprasOnly: true, 
       },
       {
         nama: "Perpindahan Aset",
@@ -105,43 +106,50 @@ function MainLayoutContent({ children }) {
 
   const namaUser = user?.nama || "Pengguna SIMA";
   const roleUser = user?.role || "Tim Inventaris";
+  const isSarpras =
+    roleUser === "Wakasek Sarpras" || roleUser === "Sarpras";
 
   function renderNavigasi() {
-    return NAVIGASI.map((grup) => (
-      <div key={grup.judul}>
-        <p className="mb-3 px-3 text-[9px] font-bold tracking-widest text-slate-400">
-          {grup.judul}
-        </p>
+    return NAVIGASI.map((grup) => {
+      const menuTampil = grup.menu.filter(
+        (menu) => !menu.sarprasOnly || isSarpras
+      );
 
-        <div className="space-y-1">
-          {grup.menu.map((menu) => {
-            const aktif =
-              pathname === menu.url || pathname.startsWith(`${menu.url}/`);
+      return (
+        <div key={grup.judul}>
+          <p className="mb-3 px-3 text-[9px] font-bold tracking-widest text-slate-400">
+            {grup.judul}
+          </p>
 
-            const Ikon = menu.ikon;
+          <div className="space-y-1">
+            {menuTampil.map((menu) => {
+              const aktif =
+                pathname === menu.url || pathname.startsWith(`${menu.url}/`);
 
-            return (
-              <Link
-                key={menu.url}
-                href={menu.url}
-                className={`flex h-11 items-center gap-3 rounded-lg px-3 text-xs font-medium transition-colors ${
-                  aktif
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                <Ikon size={18} strokeWidth={1.8} />
-                <span>{menu.nama}</span>
+              const Ikon = menu.ikon;
 
-                {aktif && <span className="ml-auto text-blue-100">●</span>}
-              </Link>
-            );
-          })}
+              return (
+                <Link
+                  key={menu.url}
+                  href={menu.url}
+                  className={`flex h-11 items-center gap-3 rounded-lg px-3 text-xs font-medium transition-colors ${
+                    aktif
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <Ikon size={18} strokeWidth={1.8} />
+                  <span>{menu.nama}</span>
+
+                  {aktif && <span className="ml-auto text-blue-100">●</span>}
+                </Link>
+              );
+            })}
+          </div>
         </div>
-      </div>
-    ));
+      );
+    });
   }
-
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <div className="flex min-h-screen">
