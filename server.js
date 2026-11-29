@@ -7,6 +7,7 @@ const db = require("./config/database");
 const authRoutes = require("./routes/auth.routes");
 const lokasiRoutes = require("./routes/lokasi.routes");
 const asetRoutes = require("./routes/aset.routes");
+const dashboardRoutes = require("./routes/dashboard.routes");
 const stokOpnameRoutes = require("./routes/stokOpname.routes");
 const perpindahanAsetRoutes = require("./routes/perpindahanAset.routes");
 const peminjamanRoutes = require("./routes/peminjaman.routes");
@@ -22,6 +23,14 @@ app.use(express.json());
 
 // Autentikasi
 app.use("/auth", authRoutes);
+
+// Dashboard untuk Wakasek Sarpras dan Tata Usaha
+app.use(
+  "/api/dashboard",
+  authenticate,
+  authorize("Wakasek Sarpras", "Tata Usaha"),
+  dashboardRoutes
+);
 
 // Data lokasi hanya untuk Sarpras
 app.use(
