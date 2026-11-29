@@ -11,6 +11,7 @@ const stokOpnameRoutes = require("./routes/stokOpname.routes");
 const perpindahanAsetRoutes = require("./routes/perpindahanAset.routes");
 const peminjamanRoutes = require("./routes/peminjaman.routes");
 const pengembalianRoutes = require("./routes/pengembalian.routes");
+const riwayatAktivitasRoutes = require("./routes/riwayatAktivitas.routes");
 
 const { authenticate } = require("./middlewares/auth.middleware");
 const { authorize } = require("./middlewares/role.middleware");
@@ -81,6 +82,15 @@ app.use(
   authenticate,
   authorize("Wakasek Sarpras", "Tata Usaha"),
   pengembalianRoutes
+);
+
+// Riwayat aktivitas dibaca Sarpras dan TU,
+// karena mencakup peminjaman dan pengembalian.
+app.use(
+  "/riwayat-aktivitas",
+  authenticate,
+  authorize("Wakasek Sarpras", "Tata Usaha"),
+  riwayatAktivitasRoutes
 );
 
 app.use(
