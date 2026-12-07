@@ -3,7 +3,7 @@ const db = require("../config/database");
 /**
  * Riwayat aktivitas dari tabel yang sudah ada. Tidak ada tabel baru.
  *
- * perubahan_data  : penghapusan_data (satu-satunya catatan perubahan yang menyimpan waktu dan pelaku)
+ * perubahan_data  : penghapusan_data
  * stok_opname     : stok_opname
  * perpindahan_aset: perpindahan_aset
  * peminjaman      : peminjaman
@@ -27,11 +27,17 @@ const LIMIT_MAKS = 100;
 const PAGE_MAKS = 1000000;
 const PANJANG_CARI_MAKS = 100;
 
+const ZONA_WAKTU = "Asia/Jakarta";
+const OFFSET_WIB = "+07:00";
+
 const TEKS = "CAST(CONCAT_WS(' ',";
+
 const TEKS_AKHIR =
   ") AS CHAR(4000) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
+
 const NAMA =
   "CAST(%s AS CHAR(150) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
+
 const PERAN =
   "CAST(%s AS CHAR(50) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
 
@@ -60,6 +66,7 @@ const CABANG = {
     LEFT JOIN users u
       ON u.nip = (h.nip_penghapus COLLATE utf8mb4_unicode_ci)
   `,
+
   stok_opname: `
     SELECT
       'stok_opname' AS jenis,
@@ -81,6 +88,7 @@ const CABANG = {
     LEFT JOIN lokasi l
       ON l.id = so.id_lokasi
   `,
+
   perpindahan_aset: `
     SELECT
       'perpindahan_aset' AS jenis,
@@ -111,6 +119,7 @@ const CABANG = {
     LEFT JOIN lokasi lt
       ON lt.id = p.id_lokasi_tujuan
   `,
+
   peminjaman: `
     SELECT
       'peminjaman' AS jenis,
@@ -142,6 +151,7 @@ const CABANG = {
     LEFT JOIN lokasi l
       ON l.id = p.id_lokasi_pakai
   `,
+
   pengembalian: `
     SELECT
       'pengembalian' AS jenis,
@@ -190,6 +200,7 @@ const DETAIL_SQL = {
     WHERE id_penghapusan = ?
     LIMIT 1
   `,
+
   stok_opname: `
     SELECT
       id_opname,
@@ -204,6 +215,7 @@ const DETAIL_SQL = {
     WHERE id_opname = ?
     LIMIT 1
   `,
+
   perpindahan_aset: `
     SELECT
       id_perpindahan,
@@ -226,6 +238,7 @@ const DETAIL_SQL = {
     WHERE id_perpindahan = ?
     LIMIT 1
   `,
+
   peminjaman: `
     SELECT
       id_peminjaman,
@@ -248,6 +261,7 @@ const DETAIL_SQL = {
     WHERE id_peminjaman = ?
     LIMIT 1
   `,
+
   pengembalian: `
     SELECT
       id_pengembalian,
@@ -271,29 +285,167 @@ function pad(angka) {
   return String(angka).padStart(2, "0");
 }
 
-function formatWaktu(nilai) {
+// Mengambil komponen tanggal dan waktu berdasarkan WIB.
+function ambilKomponenWIB(nilai) {
+  let tanggal;
+
   if (nilai instanceof Date) {
-    if (Number.isNaN(nilai.getTime())) {
-      throw buatError("Waktu aktivitas tidak valid.", 500);
+    tanggal = nilai;
+  } else if (typeof nilai === "string") {
+    const mentah = nilai.trim();
+
+    // DATETIME MySQL tanpa offset dianggap sudah tersimpan dalam WIB.
+    const lokal =
+      /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(
+        mentah
+      );
+
+    if (lokal) {
+      const hasil = {
+        tahun: Number(lokal[1]),
+        bulan: Number(lokal[2]),
+        hari: Number(lokal[3]),
+        jam: Number(lokal[4]),
+        menit: Number(lokal[5]),
+        detik: Number(lokal[6]),
+        adaWaktu: true,
+      };
+
+      validasiKomponenTanggal(hasil);
+      return hasil;
     }
 
-    return `${nilai.getFullYear()}-${pad(nilai.getMonth() + 1)}-${pad(nilai.getDate())}T${pad(nilai.getHours())}:${pad(nilai.getMinutes())}:${pad(nilai.getSeconds())}`;
-  }
+    // DATE MySQL tanpa komponen waktu.
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(mentah);
 
-  if (typeof nilai === "string") {
-    const cocok = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(nilai.trim());
+    if (dateOnly) {
+      const hasil = {
+        tahun: Number(dateOnly[1]),
+        bulan: Number(dateOnly[2]),
+        hari: Number(dateOnly[3]),
+        jam: 0,
+        menit: 0,
+        detik: 0,
+        adaWaktu: false,
+      };
 
-    if (cocok) {
-      return `${cocok[1]}T${cocok[2]}`;
+      validasiKomponenTanggal(hasil);
+      return hasil;
     }
+
+    // Timestamp yang memiliki Z atau offset eksplisit.
+    tanggal = new Date(mentah);
+  } else {
+    throw buatError("Waktu aktivitas tidak valid.", 500);
   }
 
-  throw buatError("Waktu aktivitas tidak valid.", 500);
+  if (!(tanggal instanceof Date) || Number.isNaN(tanggal.getTime())) {
+    throw buatError("Waktu aktivitas tidak valid.", 500);
+  }
+
+  // Konversi timestamp menjadi komponen waktu Jakarta.
+  const bagian = new Intl.DateTimeFormat("en-GB", {
+    timeZone: ZONA_WAKTU,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(tanggal);
+
+  const hasil = {};
+
+  bagian.forEach((item) => {
+    if (item.type !== "literal") {
+      hasil[item.type] = Number(item.value);
+    }
+  });
+
+  return {
+    tahun: hasil.year,
+    bulan: hasil.month,
+    hari: hasil.day,
+    jam: hasil.hour,
+    menit: hasil.minute,
+    detik: hasil.second,
+    adaWaktu: true,
+  };
+}
+
+// Validasi komponen tanggal.
+function validasiKomponenTanggal(waktu) {
+  const { tahun, bulan, hari, jam, menit, detik } = waktu;
+
+  const tanggal = new Date(Date.UTC(tahun, bulan - 1, hari));
+
+  if (
+    tanggal.getUTCFullYear() !== tahun ||
+    tanggal.getUTCMonth() !== bulan - 1 ||
+    tanggal.getUTCDate() !== hari ||
+    bulan < 1 ||
+    bulan > 12 ||
+    jam < 0 ||
+    jam > 23 ||
+    menit < 0 ||
+    menit > 59 ||
+    detik < 0 ||
+    detik > 59
+  ) {
+    throw buatError("Waktu aktivitas tidak valid.", 500);
+  }
+}
+
+// Format timestamp ISO dengan offset WIB.
+function formatWaktu(nilai) {
+  const waktu = ambilKomponenWIB(nilai);
+
+  if (!waktu.adaWaktu) {
+    throw buatError("Waktu aktivitas tidak valid.", 500);
+  }
+
+  return `${waktu.tahun}-${pad(waktu.bulan)}-${pad(
+    waktu.hari
+  )}T${pad(waktu.jam)}:${pad(waktu.menit)}:${pad(
+    waktu.detik
+  )}${OFFSET_WIB}`;
+}
+
+// Format tanggal dan waktu agar mudah dibaca pengguna.
+function formatTanggalWIB(nilai) {
+  const waktu = ambilKomponenWIB(nilai);
+
+  const tanggal = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(
+    new Date(
+      Date.UTC(
+        waktu.tahun,
+        waktu.bulan - 1,
+        waktu.hari
+      )
+    )
+  );
+
+  if (!waktu.adaWaktu) {
+    return tanggal;
+  }
+
+  return `${tanggal} • Pukul ${pad(
+    waktu.jam
+  )}.${pad(waktu.menit)} WIB`;
 }
 
 function keBilanganAman(nilai) {
   if (typeof nilai === "bigint") {
-    if (nilai <= 0n || nilai > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (
+      nilai <= 0n ||
+      nilai > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
       return null;
     }
 
@@ -308,7 +460,11 @@ function keBilanganAman(nilai) {
     nilai = Number(nilai);
   }
 
-  if (typeof nilai === "number" && Number.isSafeInteger(nilai) && nilai > 0) {
+  if (
+    typeof nilai === "number" &&
+    Number.isSafeInteger(nilai) &&
+    nilai > 0
+  ) {
     return nilai;
   }
 
@@ -320,7 +476,10 @@ function bacaBulat(nilai, nama, bawaan, maksimum) {
     return bawaan;
   }
 
-  if (typeof nilai !== "number" && typeof nilai !== "string") {
+  if (
+    typeof nilai !== "number" &&
+    typeof nilai !== "string"
+  ) {
     throw buatError(`${nama} tidak valid.`, 400);
   }
 
@@ -330,7 +489,11 @@ function bacaBulat(nilai, nama, bawaan, maksimum) {
 
   const angka = Number(nilai);
 
-  if (!Number.isSafeInteger(angka) || angka < 1 || angka > maksimum) {
+  if (
+    !Number.isSafeInteger(angka) ||
+    angka < 1 ||
+    angka > maksimum
+  ) {
     throw buatError(`${nama} tidak valid.`, 400);
   }
 
@@ -342,7 +505,10 @@ function bacaTanggal(nilai, nama) {
     return null;
   }
 
-  if (typeof nilai !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(nilai)) {
+  if (
+    typeof nilai !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(nilai)
+  ) {
     throw buatError(`${nama} tidak valid.`, 400);
   }
 
@@ -361,7 +527,12 @@ function bacaTanggal(nilai, nama) {
 }
 
 function bacaJenis(jenis) {
-  if (jenis === undefined || jenis === null || jenis === "" || jenis === "semua") {
+  if (
+    jenis === undefined ||
+    jenis === null ||
+    jenis === "" ||
+    jenis === "semua"
+  ) {
     return [];
   }
 
@@ -369,7 +540,8 @@ function bacaJenis(jenis) {
   const unik = [];
 
   mentah.forEach((item) => {
-    const bagian = typeof item === "string" ? item.split(",") : [item];
+    const bagian =
+      typeof item === "string" ? item.split(",") : [item];
 
     bagian.forEach((nilai) => {
       const id = typeof nilai === "string" ? nilai.trim() : "";
@@ -401,7 +573,10 @@ function bacaPengguna(pengguna) {
     return null;
   }
 
-  if (typeof pengguna !== "number" && typeof pengguna !== "string") {
+  if (
+    typeof pengguna !== "number" &&
+    typeof pengguna !== "string"
+  ) {
     throw buatError("Filter pengguna tidak valid.", 400);
   }
 
@@ -415,13 +590,18 @@ function bacaPengguna(pengguna) {
 }
 
 function bacaFilter(params) {
-  if (!params || typeof params !== "object" || Array.isArray(params)) {
+  if (
+    !params ||
+    typeof params !== "object" ||
+    Array.isArray(params)
+  ) {
     throw buatError("Parameter riwayat aktivitas tidak valid.", 400);
   }
 
-  const search = params.search === undefined || params.search === null
-    ? ""
-    : params.search;
+  const search =
+    params.search === undefined || params.search === null
+      ? ""
+      : params.search;
 
   if (typeof search !== "string") {
     throw buatError("Kata pencarian tidak valid.", 400);
@@ -443,8 +623,20 @@ function bacaFilter(params) {
     );
   }
 
-  const page = bacaBulat(params.page, "Halaman", PAGE_BAWAAN, PAGE_MAKS);
-  const limit = bacaBulat(params.limit, "Limit", LIMIT_BAWAAN, LIMIT_MAKS);
+  const page = bacaBulat(
+    params.page,
+    "Halaman",
+    PAGE_BAWAAN,
+    PAGE_MAKS
+  );
+
+  const limit = bacaBulat(
+    params.limit,
+    "Limit",
+    LIMIT_BAWAAN,
+    LIMIT_MAKS
+  );
+
   const offset = (page - 1) * limit;
 
   if (!Number.isSafeInteger(offset)) {
@@ -468,9 +660,13 @@ function polaLike(kata) {
 }
 
 function sqlSumber(jenis) {
-  const urutan = jenis.length ? JENIS.filter((id) => jenis.includes(id)) : JENIS;
+  const urutan = jenis.length
+    ? JENIS.filter((id) => jenis.includes(id))
+    : JENIS;
 
-  return urutan.map((id) => CABANG[id]).join("\nUNION ALL\n");
+  return urutan
+    .map((id) => CABANG[id])
+    .join("\nUNION ALL\n");
 }
 
 function bangunDari(filter) {
@@ -481,6 +677,7 @@ function bangunDari(filter) {
     kondisi.push(
       "(aktivitas.teks_cari LIKE ? ESCAPE '\\\\' OR CONCAT(aktivitas.jenis, ':', aktivitas.id_sumber) LIKE ? ESCAPE '\\\\')"
     );
+
     const pola = polaLike(filter.search);
     nilai.push(pola, pola);
   }
@@ -496,11 +693,17 @@ function bangunDari(filter) {
   }
 
   if (filter.sampai) {
-    kondisi.push("aktivitas.waktu < DATE_ADD(?, INTERVAL 1 DAY)");
+    kondisi.push(
+      "aktivitas.waktu < DATE_ADD(?, INTERVAL 1 DAY)"
+    );
+
     nilai.push(`${filter.sampai} 00:00:00`);
   }
 
-  const where = kondisi.length > 0 ? `WHERE ${kondisi.join(" AND ")}` : "";
+  const where =
+    kondisi.length > 0
+      ? `WHERE ${kondisi.join(" AND ")}`
+      : "";
 
   return {
     sqlFrom: `FROM (${sqlSumber(filter.jenis)}) aktivitas ${where}`,
@@ -512,7 +715,10 @@ function petakanItem(baris) {
   const idSumber = keBilanganAman(baris.id_sumber);
 
   if (!JENIS.includes(baris.jenis) || idSumber === null) {
-    throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+    throw buatError(
+      "Format data riwayat aktivitas tidak sesuai.",
+      500
+    );
   }
 
   let idUser = null;
@@ -521,16 +727,33 @@ function petakanItem(baris) {
     idUser = keBilanganAman(baris.id_user);
 
     if (idUser === null) {
-      throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+      throw buatError(
+        "Format data riwayat aktivitas tidak sesuai.",
+        500
+      );
     }
   }
 
-  if (baris.nama !== null && baris.nama !== undefined && typeof baris.nama !== "string") {
-    throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+  if (
+    baris.nama !== null &&
+    baris.nama !== undefined &&
+    typeof baris.nama !== "string"
+  ) {
+    throw buatError(
+      "Format data riwayat aktivitas tidak sesuai.",
+      500
+    );
   }
 
-  if (baris.role !== null && baris.role !== undefined && typeof baris.role !== "string") {
-    throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+  if (
+    baris.role !== null &&
+    baris.role !== undefined &&
+    typeof baris.role !== "string"
+  ) {
+    throw buatError(
+      "Format data riwayat aktivitas tidak sesuai.",
+      500
+    );
   }
 
   return {
@@ -544,10 +767,28 @@ function petakanItem(baris) {
   };
 }
 
+// Mengubah field tanggal dan waktu pada detail menjadi format WIB.
 function normalisasiDetail(baris) {
   const hasil = {};
 
+  const kolomTanggal =
+    /^(tanggal_|waktu_|created_at$|updated_at$|diperiksa_pada$)/i;
+
   Object.entries(baris).forEach(([kunci, nilai]) => {
+    if (nilai === undefined || nilai === null) {
+      hasil[kunci] = null;
+      return;
+    }
+
+    // Field tanggal dan waktu ditampilkan dalam format WIB.
+    if (
+      kolomTanggal.test(kunci) &&
+      (nilai instanceof Date || typeof nilai === "string")
+    ) {
+      hasil[kunci] = formatTanggalWIB(nilai);
+      return;
+    }
+
     if (nilai instanceof Date) {
       hasil[kunci] = formatWaktu(nilai);
       return;
@@ -555,11 +796,14 @@ function normalisasiDetail(baris) {
 
     if (typeof nilai === "bigint") {
       const angka = keBilanganAman(nilai);
-      hasil[kunci] = angka === null ? nilai.toString() : angka;
+
+      hasil[kunci] =
+        angka === null ? nilai.toString() : angka;
+
       return;
     }
 
-    hasil[kunci] = nilai === undefined ? null : nilai;
+    hasil[kunci] = nilai;
   });
 
   return hasil;
@@ -570,9 +814,10 @@ function parseIdAktivitas(id) {
     throw buatError("ID aktivitas tidak valid.", 400);
   }
 
-  const cocok = /^(perubahan_data|stok_opname|perpindahan_aset|peminjaman|pengembalian):([1-9]\d*)$/.exec(
-    id.trim()
-  );
+  const cocok =
+    /^(perubahan_data|stok_opname|perpindahan_aset|peminjaman|pengembalian):([1-9]\d*)$/.exec(
+      id.trim()
+    );
 
   if (!cocok || cocok[2].length > 15) {
     throw buatError("ID aktivitas tidak valid.", 400);
@@ -684,10 +929,14 @@ async function getRiwayatAktivitas(params = {}) {
     `SELECT COUNT(*) AS total ${sqlFrom}`,
     nilai
   );
+
   const total = Number(countRows[0]?.total);
 
   if (!Number.isSafeInteger(total) || total < 0) {
-    throw buatError("Total riwayat aktivitas tidak valid.", 500);
+    throw buatError(
+      "Total riwayat aktivitas tidak valid.",
+      500
+    );
   }
 
   const [rows] = await db.query(
@@ -712,13 +961,15 @@ async function getRiwayatAktivitas(params = {}) {
       page: filter.page,
       limit: filter.limit,
       total,
-      total_pages: total === 0 ? 0 : Math.ceil(total / filter.limit),
+      total_pages:
+        total === 0 ? 0 : Math.ceil(total / filter.limit),
     },
   };
 }
 
 /**
- * Detail satu aktivitas. Jenis hanya dipilih dari whitelist, id sumber sebagai parameter.
+ * Detail satu aktivitas.
+ * Jenis hanya dipilih dari whitelist, id sumber sebagai parameter.
  */
 async function getDetailAktivitas(id) {
   const { jenis, idSumber } = parseIdAktivitas(id);
@@ -756,7 +1007,8 @@ async function getDetailAktivitas(id) {
 }
 
 /**
- * Daftar pengguna untuk filter. Kolom mengikuti tabel users.
+ * Daftar pengguna untuk filter.
+ * Kolom mengikuti tabel users.
  */
 async function getPenggunaFilter() {
   const [rows] = await db.query(
@@ -770,8 +1022,15 @@ async function getPenggunaFilter() {
   return rows.map((baris) => {
     const id = keBilanganAman(baris.id);
 
-    if (id === null || typeof baris.nama !== "string" || typeof baris.role !== "string") {
-      throw buatError("Format data pengguna tidak sesuai.", 500);
+    if (
+      id === null ||
+      typeof baris.nama !== "string" ||
+      typeof baris.role !== "string"
+    ) {
+      throw buatError(
+        "Format data pengguna tidak sesuai.",
+        500
+      );
     }
 
     const pengguna = {
@@ -780,7 +1039,10 @@ async function getPenggunaFilter() {
       role: baris.role,
     };
 
-    if (typeof baris.nip === "string" && baris.nip.trim() !== "") {
+    if (
+      typeof baris.nip === "string" &&
+      baris.nip.trim() !== ""
+    ) {
       pengguna.nip = baris.nip;
     }
 
