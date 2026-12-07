@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
-import { Building2, Info, Plus } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, Building2, Info, Plus } from "lucide-react";
 import { apiRequest } from "@/lib/api";
-import { formatAngka, groupLokasiPengadaan, labelKategori } from "@/lib/aset";
+import {
+  formatAngka,
+  groupLokasiPengadaan,
+  labelKategori,
+} from "@/lib/aset";
 
 const KONDISI_STYLE = {
   baik: "bg-emerald-50 text-emerald-700",
@@ -27,7 +30,9 @@ const KONDISI_DOT = {
 
 export default function AsetDetailView() {
   const params = useParams();
+  const router = useRouter();
   const id = params?.id;
+
   const [aset, setAset] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -45,112 +50,139 @@ export default function AsetDetailView() {
     jumlah: "",
   });
 
+  // 1. Mengambil detail aset
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setAset(null);
+      setError("ID aset tidak ditemukan. Periksa URL halaman.");
+      setLoading(false);
+      return;
+    }
 
     const controller = new AbortController();
 
     async function loadAset() {
+      setLoading(true);
+      setError("");
+
       try {
         const response = await apiRequest(`/aset/${id}`, {
           signal: controller.signal,
         });
-        setAset(response.data || null);
-        setError("");
+
+        if (!controller.signal.aborted) {
+          setAset(response.data || null);
+
+          if (!response.data) {
+            setError("Data aset tidak ditemukan.");
+          }
+        }
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setAset(null);
-          setError(requestError.message || "Gagal memuat detail aset.");
+          setError(
+            requestError.message || "Gagal memuat detail aset."
+          );
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     loadAset();
+
     return () => controller.abort();
   }, [id, retry]);
 
+  // 2. Mengambil daftar lokasi untuk tambah pengadaan
   useEffect(() => {
-  if (!showTambahPengadaan) return;
+    if (!showTambahPengadaan) return;
 
-  const controller = new AbortController();
+    const controller = new AbortController();
 
-  async function loadLokasi() {
-    setLoadingLokasi(true);
+    async function loadLokasi() {
+      setLoadingLokasi(true);
+      setErrorPengadaan("");
+
+      try {
+        const response = await apiRequest("/aset/filter/lokasi", {
+          signal: controller.signal,
+        });
+
+        if (!controller.signal.aborted) {
+          setDaftarLokasi(response.data || []);
+        }
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setErrorPengadaan(
+            requestError.message || "Gagal memuat daftar lokasi."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingLokasi(false);
+        }
+      }
+    }
+
+    loadLokasi();
+
+    return () => controller.abort();
+  }, [showTambahPengadaan]);
+
+  // 3. Menambahkan pengadaan
+  const handleTambahPengadaan = async (event) => {
+    event.preventDefault();
+
+    if (
+      !Number.isInteger(Number(formPengadaan.tahun_pengadaan)) ||
+      !formPengadaan.id_lokasi ||
+      !Number.isInteger(Number(formPengadaan.jumlah)) ||
+      Number(formPengadaan.jumlah) <= 0
+    ) {
+      setErrorPengadaan(
+        "Periksa kembali tahun, lokasi, dan jumlah pengadaan."
+      );
+      return;
+    }
+
+    setSavingPengadaan(true);
     setErrorPengadaan("");
 
     try {
-      const response = await apiRequest("/aset/filter/lokasi", {
-        signal: controller.signal,
+      await apiRequest(`/aset/${id}/pengadaan`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          tahun_pengadaan: Number(formPengadaan.tahun_pengadaan),
+          id_lokasi: Number(formPengadaan.id_lokasi),
+          jumlah: Number(formPengadaan.jumlah),
+        }),
       });
 
-      setDaftarLokasi(response.data || []);
+      setShowTambahPengadaan(false);
+
+      setFormPengadaan({
+        tahun_pengadaan: String(new Date().getFullYear()),
+        id_lokasi: "",
+        jumlah: "",
+      });
+
+      setRetry((value) => value + 1);
     } catch (requestError) {
-      if (!controller.signal.aborted) {
-        setErrorPengadaan(
-          requestError.message || "Gagal memuat daftar lokasi."
-        );
-      }
+      setErrorPengadaan(
+        requestError.message || "Gagal mencatat pengadaan aset."
+      );
     } finally {
-      if (!controller.signal.aborted) {
-        setLoadingLokasi(false);
-      }
+      setSavingPengadaan(false);
     }
-  }
-
-  loadLokasi();
-
-  return () => controller.abort();
-}, [showTambahPengadaan]);
-
-const handleTambahPengadaan = async (event) => {
-  event.preventDefault();
-
-  if (
-    !Number.isInteger(Number(formPengadaan.tahun_pengadaan)) ||
-    !formPengadaan.id_lokasi ||
-    !Number.isInteger(Number(formPengadaan.jumlah)) ||
-    Number(formPengadaan.jumlah) <= 0
-  ) {
-    setErrorPengadaan("Periksa kembali tahun, lokasi, dan jumlah pengadaan.");
-    return;
-  }
-
-  setSavingPengadaan(true);
-  setErrorPengadaan("");
-
-  try {
-    await apiRequest(`/aset/${id}/pengadaan`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        tahun_pengadaan: Number(formPengadaan.tahun_pengadaan),
-        id_lokasi: Number(formPengadaan.id_lokasi),
-        jumlah: Number(formPengadaan.jumlah),
-      }),
-    });
-
-    setShowTambahPengadaan(false);
-
-    setFormPengadaan({
-      tahun_pengadaan: String(new Date().getFullYear()),
-      id_lokasi: "",
-      jumlah: "",
-    });
-
-    setRetry((value) => value + 1);
-  } catch (requestError) {
-    setErrorPengadaan(
-      requestError.message || "Gagal mencatat pengadaan aset."
-    );
-  } finally {
-    setSavingPengadaan(false);
-  }
   };
 
+  // 4. Tampilan loading
   if (loading) {
     return (
       <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
@@ -161,13 +193,15 @@ const handleTambahPengadaan = async (event) => {
     );
   }
 
+  // 5. Tampilan jika terjadi error
   if (error || !aset) {
     return (
       <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
         <p role="alert" className="text-sm font-semibold text-slate-800">
           {error || "Data aset tidak ditemukan."}
         </p>
-        {error && (
+
+        {error && id && (
           <button
             type="button"
             onClick={() => {
@@ -179,50 +213,75 @@ const handleTambahPengadaan = async (event) => {
             Coba lagi
           </button>
         )}
-        <Link
-          href="/master-inventaris"
-          className="mt-3 block text-xs font-semibold text-blue-600"
+
+        <button
+          type="button"
+          onClick={() => router.push("/master-inventaris")}
+          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600"
         >
+          <ArrowLeft size={16} />
           Kembali ke Master Inventaris
-        </Link>
+        </button>
       </div>
     );
   }
 
+  // 6. Perhitungan ringkasan stok
   const satuan = aset.satuan || "Unit";
-  const stok = (aset.pengadaan || []).flatMap((item) => item.lokasi || []);
+
+  const stok = (aset.pengadaan || []).flatMap(
+    (item) => item.lokasi || []
+  );
+
   const totalAktif = stok.reduce(
     (total, item) =>
-      total + (item.status_penggunaan === "aktif" ? Number(item.jumlah || 0) : 0),
-    0,
+      total +
+      (item.status_penggunaan === "aktif"
+        ? Number(item.jumlah || 0)
+        : 0),
+    0
   );
+
   const totalNonaktif = stok.reduce(
     (total, item) =>
-      total + (item.status_penggunaan === "nonaktif" ? Number(item.jumlah || 0) : 0),
-    0,
+      total +
+      (item.status_penggunaan === "nonaktif"
+        ? Number(item.jumlah || 0)
+        : 0),
+    0
   );
+
   const ringkasanKondisi = stok.reduce(
     (summary, item) => {
       if (summary[item.kondisi] !== undefined) {
         summary[item.kondisi] += Number(item.jumlah || 0);
       }
+
       return summary;
     },
-    { baik: 0, rusak_ringan: 0, rusak_berat: 0 },
+    {
+      baik: 0,
+      rusak_ringan: 0,
+      rusak_berat: 0,
+    }
   );
 
   return (
     <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
-      <nav className="text-[11px] text-slate-400">
-        <span>SIM Sarpras</span>
-        <span className="mx-1.5">›</span>
-        <Link href="/master-inventaris" className="hover:text-slate-600">
-          Master Inventaris
-        </Link>
-        <span className="mx-1.5">›</span>
-        <span className="font-semibold text-blue-600">Detail Aset</span>
-      </nav>
 
+      {/* Tombol Kembali ke Master Inventaris */}
+      <div className="mb-4">
+        <button
+          type="button"
+          onClick={() => router.push("/master-inventaris")}
+          className="mb-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600"
+        >
+          <ArrowLeft size={16} />
+          Kembali ke Master Inventaris
+        </button>
+      </div>
+
+      {/* Informasi Aset */}
       <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900">
         {aset.nama_barang}
       </h1>
@@ -231,49 +290,64 @@ const handleTambahPengadaan = async (event) => {
         <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold tracking-wide text-blue-700">
           {aset.kode_barang}
         </span>
+
         <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-medium text-sky-700">
           {labelKategori(aset.kategori)}
         </span>
+
         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-medium text-emerald-700">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           Aktif
         </span>
       </div>
 
+      {/* Ringkasan Total Stok */}
       <div className="mt-6 grid gap-4 rounded-xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:grid-cols-3">
         <div className="px-4">
           <p className="text-[10px] font-semibold tracking-wider text-slate-400">
             TOTAL UNIT
           </p>
+
           <p className="mt-2 text-2xl font-bold text-slate-900">
             {aset.total_jumlah} {satuan}
           </p>
         </div>
+
         <div className="border-slate-100 px-4 sm:border-l">
           <p className="text-[10px] font-semibold tracking-wider text-emerald-600/80">
             STOK AKTIF
           </p>
+
           <p className="mt-2 text-2xl font-bold text-emerald-600">
             {formatAngka(totalAktif)} {satuan}
           </p>
         </div>
+
         <div className="border-slate-100 px-4 sm:border-l">
           <p className="text-[10px] font-semibold tracking-wider text-blue-600/80">
             STOK NONAKTIF
           </p>
+
           <p className="mt-2 text-2xl font-bold text-blue-600">
             {formatAngka(totalNonaktif)} {satuan}
           </p>
         </div>
       </div>
 
+      {/* Ringkasan Kondisi */}
       <section className="mt-8">
-        <h2 className="text-base font-bold text-slate-900">Ringkasan Kondisi</h2>
+        <h2 className="text-base font-bold text-slate-900">
+          Ringkasan Kondisi
+        </h2>
+
         <div className="mt-4 grid gap-4 md:grid-cols-3">
+
+          {/* Baik */}
           <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-[10px] font-semibold tracking-wider text-slate-400">
               BAIK
             </p>
+
             <p className="mt-3 text-3xl font-bold text-slate-900">
               {formatAngka(ringkasanKondisi.baik)}
               <span className="ml-1 text-sm font-medium text-slate-400">
@@ -281,10 +355,13 @@ const handleTambahPengadaan = async (event) => {
               </span>
             </p>
           </article>
+
+          {/* Rusak Ringan */}
           <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-[10px] font-semibold tracking-wider text-slate-400">
               RUSAK RINGAN
             </p>
+
             <p className="mt-3 text-3xl font-bold text-amber-500">
               {formatAngka(ringkasanKondisi.rusak_ringan)}
               <span className="ml-1 text-sm font-medium text-slate-400">
@@ -292,10 +369,13 @@ const handleTambahPengadaan = async (event) => {
               </span>
             </p>
           </article>
+
+          {/* Rusak Berat */}
           <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-[10px] font-semibold tracking-wider text-slate-400">
               RUSAK BERAT
             </p>
+
             <p className="mt-3 text-3xl font-bold text-rose-500">
               {formatAngka(ringkasanKondisi.rusak_berat)}
               <span className="ml-1 text-sm font-medium text-slate-400">
@@ -303,9 +383,11 @@ const handleTambahPengadaan = async (event) => {
               </span>
             </p>
           </article>
+
         </div>
       </section>
 
+      {/* Rincian Tahun Pengadaan */}
       <section className="mt-10">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900">
@@ -320,13 +402,24 @@ const handleTambahPengadaan = async (event) => {
             <Plus size={16} strokeWidth={2.5} />
             Tambah Pengadaan
           </button>
-        </div>  
-    
+        </div>
+
         <div className="mt-5 space-y-8">
           {[...(aset.pengadaan || [])]
-            .sort((a, b) => Number(b.tahun_pengadaan) - Number(a.tahun_pengadaan))
+            .sort(
+              (a, b) =>
+                Number(b.tahun_pengadaan) -
+                Number(a.tahun_pengadaan)
+            )
             .map((pengadaan) => {
-              const grouped = groupLokasiPengadaan(pengadaan.lokasi);
+
+              // Hanya tampilkan lokasi dengan jumlah stok lebih dari 0
+              const grouped = groupLokasiPengadaan(
+                pengadaan.lokasi
+              ).filter((row) => Number(row.jumlah || 0) > 0);
+
+              // Sembunyikan tahun jika seluruh lokasi memiliki stok 0
+              if (grouped.length === 0) return null;
 
               return (
                 <div key={pengadaan.tahun_pengadaan}>
@@ -338,31 +431,42 @@ const handleTambahPengadaan = async (event) => {
                     <table className="w-full text-left">
                       <thead className="bg-slate-50">
                         <tr>
-                          <th className="px-5 py-3 text-[10px] font-bold tracking-wider text-slate-500 text-center">
+                          <th className="px-5 py-3 text-center text-[10px] font-bold tracking-wider text-slate-500">
                             NAMA RUANGAN
                           </th>
-                          <th className="px-5 py-3 text-[10px] font-bold tracking-wider text-slate-500 text-center">
+
+                          <th className="px-5 py-3 text-center text-[10px] font-bold tracking-wider text-slate-500">
                             JUMLAH
                           </th>
-                          <th className="px-5 py-3 text-[10px] font-bold tracking-wider text-slate-500 text-center">
+
+                          <th className="px-5 py-3 text-center text-[10px] font-bold tracking-wider text-slate-500">
                             KONDISI FISIK
                           </th>
                         </tr>
                       </thead>
+
                       <tbody>
                         {grouped.map((row) => (
-                          <tr key={row.id_lokasi} className="border-t border-slate-100">
+                          <tr
+                            key={row.id_lokasi}
+                            className="border-t border-slate-100"
+                          >
                             <td className="px-5 py-4">
-                              <div className="flex items-center gap-2 text-sm font-medium text-slate-800 justify-center">
-                                <Building2 size={16} className="text-slate-400 " />
+                              <div className="flex items-center justify-center gap-2 text-sm font-medium text-slate-800">
+                                <Building2
+                                  size={16}
+                                  className="text-slate-400"
+                                />
                                 {row.nama_lokasi}
                               </div>
                             </td>
-                            <td className="px-5 py-4 text-sm font-semibold text-slate-800 text-center">
+
+                            <td className="px-5 py-4 text-center text-sm font-semibold text-slate-800">
                               {row.jumlah} {satuan}
                             </td>
+
                             <td className="px-5 py-4">
-                              <div className="flex flex-wrap gap-2 text-sm text-slate-700 justify-center">
+                              <div className="flex flex-wrap justify-center gap-2 text-sm text-slate-700">
                                 {Object.entries(row.kondisi)
                                   .filter(([, count]) => count > 0)
                                   .map(([kunci, count]) => (
@@ -373,6 +477,7 @@ const handleTambahPengadaan = async (event) => {
                                       <span
                                         className={`h-1.5 w-1.5 rounded-full ${KONDISI_DOT[kunci]}`}
                                       />
+
                                       {KONDISI_LABEL[kunci]} {count}
                                     </span>
                                   ))}
@@ -394,7 +499,9 @@ const handleTambahPengadaan = async (event) => {
             })}
         </div>
       </section>
-            {showTambahPengadaan && (
+
+      {/* Modal Tambah Pengadaan */}
+      {showTambahPengadaan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div
             role="dialog"
@@ -427,6 +534,7 @@ const handleTambahPengadaan = async (event) => {
               </button>
             </div>
 
+            {/* Error Pengadaan */}
             {errorPengadaan && (
               <p
                 role="alert"
@@ -440,6 +548,7 @@ const handleTambahPengadaan = async (event) => {
               onSubmit={handleTambahPengadaan}
               className="mt-5 space-y-4"
             >
+              {/* Tahun Pengadaan */}
               <div>
                 <label
                   htmlFor="tahun-pengadaan"
@@ -466,6 +575,7 @@ const handleTambahPengadaan = async (event) => {
                 />
               </div>
 
+              {/* Lokasi Pengadaan */}
               <div>
                 <label
                   htmlFor="lokasi-pengadaan"
@@ -484,7 +594,9 @@ const handleTambahPengadaan = async (event) => {
                       id_lokasi: event.target.value,
                     }))
                   }
-                  disabled={loadingLokasi || daftarLokasi.length === 0}
+                  disabled={
+                    loadingLokasi || daftarLokasi.length === 0
+                  }
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50"
                 >
                   <option value="">
@@ -503,6 +615,7 @@ const handleTambahPengadaan = async (event) => {
                 </select>
               </div>
 
+              {/* Jumlah Unit */}
               <div>
                 <label
                   htmlFor="jumlah-pengadaan"
@@ -529,6 +642,7 @@ const handleTambahPengadaan = async (event) => {
                 />
               </div>
 
+              {/* Tombol Aksi */}
               <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button
                   type="button"
@@ -548,7 +662,9 @@ const handleTambahPengadaan = async (event) => {
                   }
                   className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {savingPengadaan ? "Menyimpan..." : "Simpan Pengadaan"}
+                  {savingPengadaan
+                    ? "Menyimpan..."
+                    : "Simpan Pengadaan"}
                 </button>
               </div>
             </form>
