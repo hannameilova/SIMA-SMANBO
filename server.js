@@ -55,10 +55,6 @@ const authorizeAset = (req, res, next) => {
     return next();
   }
 
-  if (isSummaryDashboard) {
-    return next();
-  }
-
   return res.status(403).json({
     message: "Anda tidak memiliki akses ke modul Master Inventaris.",
   });
@@ -87,8 +83,7 @@ app.use(
   pengembalianRoutes
 );
 
-// Riwayat aktivitas dibaca Sarpras dan TU,
-// karena mencakup peminjaman dan pengembalian.
+// Riwayat aktivitas hanya untuk Sarpras
 app.use(
   "/riwayat-aktivitas",
   authenticate,
