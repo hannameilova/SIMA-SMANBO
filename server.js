@@ -25,11 +25,11 @@ app.use(express.json());
 // Autentikasi
 app.use("/auth", authRoutes);
 
-// Dashboard untuk Wakasek Sarpras dan Tata Usaha
+// Dashboard untuk Wakasek Sarpras
 app.use(
   "/api/dashboard",
   authenticate,
-  authorize("Wakasek Sarpras", "Tata Usaha"),
+  authorize("Wakasek Sarpras"),
   dashboardRoutes
 );
 
@@ -50,16 +50,10 @@ app.use(
 );
 
 // Master aset hanya untuk Sarpras,
-// kecuali summary yang boleh dibaca TU untuk Dashboard.
 const authorizeAset = (req, res, next) => {
   if (req.user.role === "Wakasek Sarpras") {
     return next();
   }
-
-  const isSummaryDashboard =
-    req.user.role === "Tata Usaha" &&
-    req.method === "GET" &&
-    req.originalUrl.split("?")[0] === "/aset/summary";
 
   if (isSummaryDashboard) {
     return next();
@@ -98,7 +92,7 @@ app.use(
 app.use(
   "/riwayat-aktivitas",
   authenticate,
-  authorize("Wakasek Sarpras", "Tata Usaha"),
+  authorize("Wakasek Sarpras"),
   riwayatAktivitasRoutes
 );
 

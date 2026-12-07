@@ -6,6 +6,13 @@ import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isAuthenticated, getUser, clearSession } from "@/lib/auth";
 import {
+  ROLES,
+  filterNavigasiByRole,
+  getDefaultRouteByRole,
+  isRouteAllowedForRole,
+} from "@/lib/permissions";
+import AccessDeniedState from "@/components/AccessDeniedState";
+import {
   LayoutDashboard,
   Package,
   ClipboardCheck,
@@ -25,32 +32,37 @@ const NAVIGASI = [
         nama: "Dashboard",
         url: "/dashboard",
         ikon: LayoutDashboard,
+        allowedRoles: [ROLES.WAKASEK_SARPRAS],
       },
       {
         nama: "Master Inventaris",
         url: "/master-inventaris",
         ikon: Package,
+        allowedRoles: [ROLES.WAKASEK_SARPRAS],
       },
       {
         nama: "Stok Opname",
         url: "/stok-opname",
         ikon: ClipboardCheck,
-        sarprasOnly: true,
+        allowedRoles: [ROLES.WAKASEK_SARPRAS],
       },
       {
         nama: "Perpindahan Aset",
         url: "/perpindahan-aset",
         ikon: ArrowLeftRight,
+        allowedRoles: [ROLES.WAKASEK_SARPRAS],
       },
       {
         nama: "Peminjaman",
         url: "/peminjaman",
         ikon: Handshake,
+        allowedRoles: [ROLES.WAKASEK_SARPRAS, ROLES.TATA_USAHA],
       },
       {
         nama: "Riwayat Aktivitas",
         url: "/riwayat-aktivitas",
         ikon: History,
+        allowedRoles: [ROLES.WAKASEK_SARPRAS],
       },
     ],
   },
@@ -65,19 +77,29 @@ function MainLayoutContent({ children }) {
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // 1. Memeriksa sesi login
+  // 1. Memeriksa sesi login & menyinkronkan user aktif
   useEffect(() => {
     setMounted(true);
 
-    if (!isAuthenticated()) {
-      router.replace("/login");
+    function syncSessionUser() {
+      if (!isAuthenticated()) {
+        setUser(null);
+        router.replace("/login");
+        setReady(true);
+        return;
+      }
+
+      setUser(getUser());
       setReady(true);
-      return;
     }
 
-    setUser(getUser());
-    setReady(true);
-  }, [router]);
+    syncSessionUser();
+    window.addEventListener("storage", syncSessionUser);
+
+    return () => {
+      window.removeEventListener("storage", syncSessionUser);
+    };
+  }, [router, pathname]);
 
   // 2. Menutup menu mobile ketika berpindah halaman
   useEffect(() => {
@@ -87,6 +109,7 @@ function MainLayoutContent({ children }) {
   // 3. Logout
   function handleLogout() {
     clearSession();
+    setUser(null);
     router.replace("/login");
   }
 
@@ -102,35 +125,30 @@ function MainLayoutContent({ children }) {
   if (!isAuthenticated()) return null;
 
   const namaUser = user?.nama || "Pengguna SIMA";
-  const roleUser = user?.role || "Tim Inventaris";
-
-  const isSarpras =
-    roleUser === "Wakasek Sarpras" || roleUser === "Sarpras";
+  const roleUser = user?.role || "-";
+  const defaultRoute = getDefaultRouteByRole(user?.role);
+  const navigasiTampil = filterNavigasiByRole(NAVIGASI, user?.role);
+  const routeAllowed = isRouteAllowedForRole(NAVIGASI, pathname, user?.role);
 
   // 5. Render navigasi
   function renderNavigasi() {
-    return NAVIGASI.map((grup) => {
-      const menuTampil = grup.menu.filter(
-        (menu) => !menu.sarprasOnly || isSarpras
-      );
+    return navigasiTampil.map((grup) => (
+      <div key={grup.judul}>
+        <p className="mb-3 px-3 text-[9px] font-bold tracking-widest text-slate-400">
+          {grup.judul}
+        </p>
 
-      return (
-        <div key={grup.judul}>
-          <p className="mb-3 px-3 text-[9px] font-bold tracking-widest text-slate-400">
-            {grup.judul}
-          </p>
+        <div className="space-y-1">
+          {grup.menu.map((menu) => {
+            const aktif =
+              pathname === menu.url ||
+              pathname.startsWith(`${menu.url}/`);
 
-          <div className="space-y-1">
-            {menuTampil.map((menu) => {
-              const aktif =
-                pathname === menu.url ||
-                pathname.startsWith(`${menu.url}/`);
+            const Ikon = menu.ikon;
 
-              const Ikon = menu.ikon;
-
-              return (
+            return (
+              <div key={menu.url}>
                 <Link
-                  key={menu.url}
                   href={menu.url}
                   className={`flex h-11 items-center gap-3 rounded-lg px-3 text-xs font-medium transition-colors ${
                     aktif
@@ -146,12 +164,36 @@ function MainLayoutContent({ children }) {
                     <span className="ml-auto text-blue-100">●</span>
                   )}
                 </Link>
-              );
-            })}
-          </div>
+
+                {Array.isArray(menu.submenu) && menu.submenu.length > 0 && (
+                  <div className="mt-1 space-y-1 pl-7">
+                    {menu.submenu.map((sub) => {
+                      const subAktif =
+                        pathname === sub.url ||
+                        pathname.startsWith(`${sub.url}/`);
+
+                      return (
+                        <Link
+                          key={sub.url}
+                          href={sub.url}
+                          className={`flex h-9 items-center rounded-lg px-3 text-xs font-medium transition-colors ${
+                            subAktif
+                              ? "bg-blue-50 text-blue-700"
+                              : "text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span>{sub.nama}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-      );
-    });
+      </div>
+    ));
   }
 
   return (
@@ -161,7 +203,7 @@ function MainLayoutContent({ children }) {
         <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
           {/* LOGO */}
           <Link
-            href="/dashboard"
+            href={defaultRoute}
             className="flex h-[88px] shrink-0 items-center gap-3 border-b border-slate-100 px-5"
           >
             <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
@@ -276,7 +318,7 @@ function MainLayoutContent({ children }) {
 
           {/* KONTEN HALAMAN */}
           <main className="min-w-0 flex-1">
-            {children}
+            {routeAllowed ? children : <AccessDeniedState />}
           </main>
         </div>
       </div>
