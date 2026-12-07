@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
 import { isAuthenticated, getUser, clearSession } from "@/lib/auth";
 import {
   LayoutDashboard,
@@ -13,7 +12,6 @@ import {
   ArrowLeftRight,
   Handshake,
   History,
-  Users,
   LogOut,
   Menu,
   X,
@@ -37,7 +35,7 @@ const NAVIGASI = [
         nama: "Stok Opname",
         url: "/stok-opname",
         ikon: ClipboardCheck,
-        sarprasOnly: true, 
+        sarprasOnly: true,
       },
       {
         nama: "Perpindahan Aset",
@@ -54,11 +52,6 @@ const NAVIGASI = [
         url: "/riwayat-aktivitas",
         ikon: History,
       },
-      {
-        nama: "Kelola Pengguna",
-        url: "/kelola-pengguna",
-        ikon: Users,
-      },
     ],
   },
 ];
@@ -72,6 +65,7 @@ function MainLayoutContent({ children }) {
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // 1. Memeriksa sesi login
   useEffect(() => {
     setMounted(true);
 
@@ -85,15 +79,18 @@ function MainLayoutContent({ children }) {
     setReady(true);
   }, [router]);
 
+  // 2. Menutup menu mobile ketika berpindah halaman
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  // 3. Logout
   function handleLogout() {
     clearSession();
     router.replace("/login");
   }
 
+  // 4. Menampilkan loading
   if (!mounted || !ready) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
@@ -106,9 +103,11 @@ function MainLayoutContent({ children }) {
 
   const namaUser = user?.nama || "Pengguna SIMA";
   const roleUser = user?.role || "Tim Inventaris";
+
   const isSarpras =
     roleUser === "Wakasek Sarpras" || roleUser === "Sarpras";
 
+  // 5. Render navigasi
   function renderNavigasi() {
     return NAVIGASI.map((grup) => {
       const menuTampil = grup.menu.filter(
@@ -124,7 +123,8 @@ function MainLayoutContent({ children }) {
           <div className="space-y-1">
             {menuTampil.map((menu) => {
               const aktif =
-                pathname === menu.url || pathname.startsWith(`${menu.url}/`);
+                pathname === menu.url ||
+                pathname.startsWith(`${menu.url}/`);
 
               const Ikon = menu.ikon;
 
@@ -139,9 +139,12 @@ function MainLayoutContent({ children }) {
                   }`}
                 >
                   <Ikon size={18} strokeWidth={1.8} />
+
                   <span>{menu.nama}</span>
 
-                  {aktif && <span className="ml-auto text-blue-100">●</span>}
+                  {aktif && (
+                    <span className="ml-auto text-blue-100">●</span>
+                  )}
                 </Link>
               );
             })}
@@ -150,6 +153,7 @@ function MainLayoutContent({ children }) {
       );
     });
   }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <div className="flex min-h-screen">
@@ -172,7 +176,10 @@ function MainLayoutContent({ children }) {
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-extrabold text-blue-700">SIMA</p>
+              <p className="text-sm font-extrabold text-blue-700">
+                SIMA
+              </p>
+
               <p className="mt-1 text-[10px] leading-4 text-slate-500">
                 Sistem Manajemen Inventaris
               </p>
@@ -184,6 +191,7 @@ function MainLayoutContent({ children }) {
             {renderNavigasi()}
           </nav>
 
+          {/* FOOTER SIDEBAR */}
           <div className="shrink-0 border-t border-slate-100 p-4 text-[10px] text-slate-400">
             SIMA · Sistem Manajemen Inventaris
           </div>
@@ -194,36 +202,42 @@ function MainLayoutContent({ children }) {
           {/* HEADER */}
           <header className="sticky top-0 z-30 flex min-h-[88px] shrink-0 flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 md:px-8">
             <div className="flex min-w-0 flex-1 items-center gap-3">
+              {/* BUTTON MENU MOBILE */}
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen((value) => !value)}
+                onClick={() =>
+                  setMobileMenuOpen((value) => !value)
+                }
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 lg:hidden"
-                aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+                aria-label={
+                  mobileMenuOpen ? "Tutup menu" : "Buka menu"
+                }
               >
-                {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+                {mobileMenuOpen ? (
+                  <X size={20} />
+                ) : (
+                  <Menu size={20} />
+                )}
               </button>
             </div>
 
             {/* PROFIL */}
             <div className="flex shrink-0 items-center gap-2">
-              <Link
-                href="/profile"
-                className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-slate-50"
-                aria-label="Buka profil pengguna"
-              >
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
                   {namaUser.charAt(0).toUpperCase()}
                 </div>
 
                 <div className="hidden sm:block">
-                  <p className="text-xs font-semibold">{namaUser}</p>
+                  <p className="text-xs font-semibold">
+                    {namaUser}
+                  </p>
 
                   <p className="mt-1 text-[10px] font-medium text-[#004AC6]">
                     {roleUser}
                   </p>
                 </div>
-              </Link>
 
+              {/* BUTTON LOGOUT */}
               <button
                 type="button"
                 onClick={handleLogout}
@@ -239,6 +253,7 @@ function MainLayoutContent({ children }) {
           {/* MENU MOBILE */}
           {mobileMenuOpen && (
             <div className="fixed inset-0 top-[88px] z-40 bg-slate-900/40 backdrop-blur-[2px] lg:hidden">
+              {/* BACKDROP */}
               <button
                 type="button"
                 className="absolute inset-0 cursor-default"
@@ -246,6 +261,7 @@ function MainLayoutContent({ children }) {
                 aria-label="Tutup menu navigasi"
               />
 
+              {/* SIDEBAR MOBILE */}
               <div className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-2xl">
                 <nav className="flex-1 space-y-7 overflow-y-auto px-3 py-6">
                   {renderNavigasi()}
@@ -259,7 +275,9 @@ function MainLayoutContent({ children }) {
           )}
 
           {/* KONTEN HALAMAN */}
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-w-0 flex-1">
+            {children}
+          </main>
         </div>
       </div>
     </div>
@@ -275,7 +293,9 @@ export default function MainLayout({ children }) {
         </div>
       }
     >
-      <MainLayoutContent>{children}</MainLayoutContent>
+      <MainLayoutContent>
+        {children}
+      </MainLayoutContent>
     </Suspense>
   );
 }

@@ -27,25 +27,6 @@ import {
   toJakartaDateKey,
 } from "@/lib/perpindahan-aset/utils";
 
-const PAGE_SIZE = 5;
-
-function getPageNumbers(current, total) {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, idx) => idx + 1);
-  }
-
-  const pages = [1];
-  const start = Math.max(2, current - 1);
-  const end = Math.min(total - 1, current + 1);
-
-  if (start > 2) pages.push("...");
-  for (let i = start; i <= end; i += 1) pages.push(i);
-  if (end < total - 1) pages.push("...");
-  pages.push(total);
-
-  return pages;
-}
-
 export default function RiwayatPerpindahanView() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -58,20 +39,22 @@ export default function RiwayatPerpindahanView() {
   const [lokasiError, setLokasiError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
-  // State filter & pencarian
+  // State filter dan pencarian
   const [search, setSearch] = useState("");
   const [idLokasiAsal, setIdLokasiAsal] = useState("");
   const [idLokasiTujuan, setIdLokasiTujuan] = useState("");
   const [tanggalMulai, setTanggalMulai] = useState("");
   const [tanggalSelesai, setTanggalSelesai] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   // Modal detail
   const [selectedIdPerpindahan, setSelectedIdPerpindahan] = useState(null);
 
-  // Notifikasi sukses setelah catat perpindahan baru (dibaca dari query ?created=)
+  // Notifikasi sukses setelah mencatat perpindahan baru
   const [dismissedCreated, setDismissedCreated] = useState(false);
   const createdMutasi = searchParams?.get("created") || "";
+
   const notifikasi =
     createdMutasi && !dismissedCreated
       ? {
@@ -90,6 +73,7 @@ export default function RiwayatPerpindahanView() {
 
       try {
         const data = await getRiwayatPerpindahan(controller.signal);
+
         if (!controller.signal.aborted) {
           setRiwayat(data);
         }
@@ -111,6 +95,7 @@ export default function RiwayatPerpindahanView() {
     }
 
     loadRiwayat();
+
     return () => controller.abort();
   }, [reloadKey]);
 
@@ -124,6 +109,7 @@ export default function RiwayatPerpindahanView() {
 
       try {
         const data = await getDaftarLokasi(controller.signal);
+
         if (!controller.signal.aborted) {
           setLokasiOptions(data);
         }
@@ -142,6 +128,7 @@ export default function RiwayatPerpindahanView() {
     }
 
     loadLokasi();
+
     return () => controller.abort();
   }, [reloadKey]);
 
@@ -151,12 +138,15 @@ export default function RiwayatPerpindahanView() {
     [riwayat]
   );
 
-  // Filter & pencarian interaktif
+  // Filter dan pencarian interaktif
   const filteredRiwayat = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
     return riwayat.filter((item) => {
-      if (idLokasiAsal && String(item.id_lokasi_asal) !== String(idLokasiAsal)) {
+      if (
+        idLokasiAsal &&
+        String(item.id_lokasi_asal) !== String(idLokasiAsal)
+      ) {
         return false;
       }
 
@@ -169,6 +159,7 @@ export default function RiwayatPerpindahanView() {
 
       if (tanggalMulai || tanggalSelesai) {
         const itemDateKey = toJakartaDateKey(item.tanggal_perpindahan);
+
         if (!itemDateKey) return false;
         if (tanggalMulai && itemDateKey < tanggalMulai) return false;
         if (tanggalSelesai && itemDateKey > tanggalSelesai) return false;
@@ -211,20 +202,38 @@ export default function RiwayatPerpindahanView() {
   );
 
   // Pagination
-  const totalPages = Math.max(1, Math.ceil(filteredRiwayat.length / PAGE_SIZE));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredRiwayat.length / pageSize)
+  );
+
   const safePage = Math.min(page, totalPages);
 
   const paginatedRiwayat = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredRiwayat.slice(start, start + PAGE_SIZE);
-  }, [filteredRiwayat, safePage]);
+    const start = (safePage - 1) * pageSize;
 
-  const pageNumbers = useMemo(
-    () => getPageNumbers(safePage, totalPages),
-    [safePage, totalPages]
+    return filteredRiwayat.slice(start, start + pageSize);
+  }, [filteredRiwayat, safePage, pageSize]);
+
+  // Pastikan halaman tetap valid setelah data berubah
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
+  // Informasi rentang data
+  const awal =
+    filteredRiwayat.length === 0
+      ? 0
+      : (safePage - 1) * pageSize + 1;
+
+  const akhir = Math.min(
+    safePage * pageSize,
+    filteredRiwayat.length
   );
 
-  // Reset halaman ke 1 saat filter/pencarian berubah
+  // Reset halaman ke 1 saat filter atau pencarian berubah
   const handleSearchChange = useCallback((value) => {
     setSearch(value);
     setPage(1);
@@ -284,18 +293,26 @@ export default function RiwayatPerpindahanView() {
               notifikasi={notifikasi}
               onClose={() => {
                 setDismissedCreated(true);
-                router.replace("/perpindahan-aset", { scroll: false });
+                router.replace("/perpindahan-aset", {
+                  scroll: false,
+                });
               }}
             />
           </div>
         )}
 
         {/* Ringkasan Statistik */}
-        <section aria-label="Ringkasan statistik perpindahan" className="mt-6">
-          <RingkasanPerpindahan statistik={statistik} loading={loading} />
+        <section
+          aria-label="Ringkasan statistik perpindahan"
+          className="mt-6"
+        >
+          <RingkasanPerpindahan
+            statistik={statistik}
+            loading={loading}
+          />
         </section>
 
-        {/* Bagian Riwayat Perpindahan*/}
+        {/* Bagian Riwayat Perpindahan */}
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-slate-900 sm:text-lg">
@@ -341,10 +358,15 @@ export default function RiwayatPerpindahanView() {
             ) : error ? (
               <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
                 <AlertTriangle className="mx-auto h-8 w-8 text-red-500" />
+
                 <p className="mt-2 text-sm font-bold text-red-800">
                   Gagal Memuat Riwayat Perpindahan
                 </p>
-                <p className="mt-1 text-xs text-red-600">{error}</p>
+
+                <p className="mt-1 text-xs text-red-600">
+                  {error}
+                </p>
+
                 <button
                   type="button"
                   onClick={() => setReloadKey((k) => k + 1)}
@@ -398,7 +420,9 @@ export default function RiwayatPerpindahanView() {
                     key={item.id_perpindahan}
                     item={item}
                     onSelect={(selected) =>
-                      setSelectedIdPerpindahan(selected.id_perpindahan)
+                      setSelectedIdPerpindahan(
+                        selected.id_perpindahan
+                      )
                     }
                   />
                 ))}
@@ -408,61 +432,81 @@ export default function RiwayatPerpindahanView() {
 
           {/* Pagination */}
           {!loading && !error && filteredRiwayat.length > 0 && (
-            <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row">
-              <p className="text-xs text-slate-500">
-                Menampilkan halaman{" "}
-                <span className="font-semibold text-slate-700">{safePage}</span>{" "}
-                dari{" "}
-                <span className="font-semibold text-slate-700">
-                  {totalPages}
-                </span>{" "}
-                ({formatAngka(filteredRiwayat.length)} data)
-              </p>
+            <footer className="mt-6 flex flex-col gap-4 border-t border-slate-100 px-1 py-4 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+              {/* Informasi jumlah data */}
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="jumlah-perpindahan">
+                  Baris per halaman:
+                </label>
 
+                <select
+                  id="jumlah-perpindahan"
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  className="rounded border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-600 outline-none focus:border-blue-500"
+                >
+                  {[5, 10, 20].map((jumlah) => (
+                    <option key={jumlah} value={jumlah}>
+                      {jumlah}
+                    </option>
+                  ))}
+                </select>
+
+                <span>
+                  Menampilkan {awal}–{akhir} dari{" "}
+                  {formatAngka(filteredRiwayat.length)} perpindahan
+                </span>
+              </div>
+
+              {/* Tombol Pagination */}
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <button
                   type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1 || loading}
+                  onClick={() =>
+                    setPage((p) => Math.max(1, p - 1))
+                  }
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   Sebelumnya
                 </button>
 
-                {pageNumbers.map((num, idx) =>
-                  num === "..." ? (
-                    <span
-                      key={`ellipsis-${idx}`}
-                      className="px-2 text-xs text-slate-400"
-                    >
-                      ...
-                    </span>
-                  ) : (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => setPage(num)}
-                      className={`flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-                        num === safePage
-                          ? "border-blue-600 bg-blue-600 text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      {num}
-                    </button>
-                  )
-                )}
+                {Array.from(
+                  { length: totalPages },
+                  (_, index) => index + 1
+                ).map((nomor) => (
+                  <button
+                    key={nomor}
+                    type="button"
+                    onClick={() => setPage(nomor)}
+                    aria-current={
+                      safePage === nomor ? "page" : undefined
+                    }
+                    className={`flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                      safePage === nomor
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {nomor}
+                  </button>
+                ))}
 
                 <button
                   type="button"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages || loading}
+                  onClick={() =>
+                    setPage((p) => Math.min(totalPages, p + 1))
+                  }
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   Berikutnya
                 </button>
               </div>
-            </div>
+            </footer>
           )}
         </section>
       </div>

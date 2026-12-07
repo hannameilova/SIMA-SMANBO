@@ -1,7 +1,5 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
 const PILIHAN_UKURAN = [5, 10, 20];
 
 export default function PeminjamanPagination({
@@ -13,111 +11,89 @@ export default function PeminjamanPagination({
   label = "Transaksi",
 }) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const awal = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const akhir = Math.min(page * pageSize, total);
 
-  function buatHalamanRange() {
-    const range = [];
-    const delta = 2;
-    const left = page - delta;
-    const right = page + delta;
+  const safePage = Math.min(Math.max(1, page), totalPages);
 
-    for (let i = 1; i <= totalPages; i++) {
-      if (
-        i === 1 ||
-        i === totalPages ||
-        (i >= left && i <= right)
-      ) {
-        range.push(i);
-      }
-    }
+  const awal =
+    total === 0 ? 0 : (safePage - 1) * pageSize + 1;
 
-    const result = [];
-    let prev = null;
-
-    for (const i of range) {
-      if (prev !== null && i - prev > 1) {
-        result.push("...");
-      }
-      result.push(i);
-      prev = i;
-    }
-
-    return result;
-  }
-
-  const halaman = buatHalamanRange();
+  const akhir = Math.min(safePage * pageSize, total);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3">
-      {/* Info */}
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        <span>Baris per halaman:</span>
+    <footer className="mt-6 flex flex-col gap-4 border-t border-slate-100 px-1 py-4 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+      {/* Informasi jumlah data */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="jumlah-peminjaman">
+          Baris per halaman:
+        </label>
+
         <select
+          id="jumlah-peminjaman"
           value={pageSize}
-          onChange={(e) => {
-            onPageSizeChange(Number(e.target.value));
+          onChange={(event) => {
+            onPageSizeChange(Number(event.target.value));
             onPageChange(1);
           }}
-          className="rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="rounded border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-600 outline-none focus:border-blue-500"
         >
-          {PILIHAN_UKURAN.map((s) => (
-            <option key={s} value={s}>
-              {s}
+          {PILIHAN_UKURAN.map((jumlah) => (
+            <option key={jumlah} value={jumlah}>
+              {jumlah}
             </option>
           ))}
         </select>
+
         <span>
-          Menampilkan {awal}–{akhir} dari {total} {label}.
+          Menampilkan {awal}–{akhir} dari {total} {label}
         </span>
       </div>
 
-      {/* Navigasi */}
-      <div className="flex items-center gap-1">
+      {/* Tombol pagination */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
         <button
           type="button"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-          aria-label="Halaman sebelumnya"
+          disabled={safePage <= 1}
+          onClick={() =>
+            onPageChange(Math.max(1, safePage - 1))
+          }
+          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
         >
-          <ChevronLeft size={15} />
+          Sebelumnya
         </button>
 
-        {halaman.map((item, idx) =>
-          item === "..." ? (
-            <span
-              key={`ellipsis-${idx}`}
-              className="flex h-8 w-8 items-center justify-center text-xs text-slate-400"
-            >
-              …
-            </span>
-          ) : (
-            <button
-              key={item}
-              type="button"
-              onClick={() => onPageChange(item)}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
-                item === page
-                  ? "bg-blue-600 text-white"
-                  : "border border-slate-200 text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {item}
-            </button>
-          )
-        )}
+        {Array.from(
+          { length: totalPages },
+          (_, index) => index + 1
+        ).map((nomor) => (
+          <button
+            key={nomor}
+            type="button"
+            onClick={() => onPageChange(nomor)}
+            disabled={safePage === nomor}
+            aria-current={
+              safePage === nomor ? "page" : undefined
+            }
+            className={`flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+              safePage === nomor
+                ? "border-blue-600 bg-blue-600 text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {nomor}
+          </button>
+        ))}
 
         <button
           type="button"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-          aria-label="Halaman berikutnya"
+          disabled={safePage >= totalPages}
+          onClick={() =>
+            onPageChange(Math.min(totalPages, safePage + 1))
+          }
+          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
         >
-          <ChevronRight size={15} />
+          Berikutnya
         </button>
       </div>
-    </div>
+    </footer>
   );
 }
