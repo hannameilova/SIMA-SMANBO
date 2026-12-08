@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const riwayatAktivitasService = require("./riwayatAktivitas.service");
 
 const ROLE_WAKASEK = "Wakasek Sarpras";
 
@@ -16,6 +17,29 @@ const KATEGORI_BARANG = [
 const LABEL_KATEGORI_BARANG = {
   habis_pakai: "Habis Pakai",
   tidak_habis_pakai: "Tidak Habis Pakai",
+};
+
+const LABEL_AKTIVITAS = {
+  perubahan_data: {
+    judul: "Penghapusan Data",
+    deskripsi: "menghapus data",
+  },
+  stok_opname: {
+    judul: "Stok Opname",
+    deskripsi: "melakukan stok opname",
+  },
+  perpindahan_aset: {
+    judul: "Perpindahan Aset",
+    deskripsi: "melakukan perpindahan aset",
+  },
+  peminjaman: {
+    judul: "Peminjaman Aset",
+    deskripsi: "mencatat peminjaman aset",
+  },
+  pengembalian: {
+    judul: "Pengembalian Aset",
+    deskripsi: "mencatat pengembalian aset",
+  },
 };
 
 const AREA_CASE = `
@@ -51,6 +75,7 @@ const ensureAreas = (rows, mapper) => {
   });
 };
 
+// Mengambil data pengguna yang sedang login.
 const getPengguna = async (nip) => {
   const [rows] = await db.query(
     `
@@ -73,6 +98,59 @@ const getPengguna = async (nip) => {
   };
 };
 
+// Mengubah waktu aktivitas menjadi WIB.
+const formatWaktuDashboard = (nilai) => {
+  if (!nilai) {
+    return "-";
+  }
+
+  const tanggal = new Date(nilai);
+
+  if (Number.isNaN(tanggal.getTime())) {
+    return "-";
+  }
+
+  const waktu = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(tanggal);
+
+  return `${waktu} WIB`;
+};
+
+// Mengambil lima aktivitas terbaru untuk Dashboard.
+const getAktivitasTerbaru = async () => {
+  const hasil =
+    await riwayatAktivitasService.getRiwayatAktivitas({
+      page: 1,
+      limit: 5,
+    });
+
+  console.log(
+    "AKTIVITAS DASHBOARD:",
+    JSON.stringify(hasil.items, null, 2)
+  );
+
+  return (hasil.items || []).map((item) => {
+    const label = LABEL_AKTIVITAS[item.jenis];
+
+    return {
+      id: item.id,
+      jenis: item.jenis,
+      judul: label?.judul || "Aktivitas",
+      deskripsi: item.nama
+        ? `${item.nama} ${label?.deskripsi || "melakukan aktivitas"}`
+        : `Pengguna ${label?.deskripsi || "melakukan aktivitas"}`,
+      waktu: formatWaktuDashboard(item.waktu),
+    };
+  });
+};
+
+// Mengambil ringkasan KPI inventaris.
 const getRingkasanKpi = async () => {
   const [stokPromise, pinjamPromise] = await Promise.all([
     db.query(
@@ -166,6 +244,7 @@ const getRingkasanKpi = async () => {
   };
 };
 
+// Mengambil persentase kondisi aset per area.
 const getKondisiPerArea = async () => {
   const [rows] = await db.query(
     `
@@ -195,13 +274,18 @@ const getKondisiPerArea = async () => {
 
     return {
       area: row.area,
-      persentase_baik: Math.round(roundPercent(baik, total, 1)),
+      persentase_baik: Math.round(
+        roundPercent(baik, total, 1)
+      ),
     };
   });
 };
 
+// Mengambil daftar peminjaman yang masih aktif.
 const getPeminjamanAktif = async (limit = 5) => {
-  const take = [3, 4, 5].includes(Number(limit)) ? Number(limit) : 5;
+  const take = [3, 4, 5].includes(Number(limit))
+    ? Number(limit)
+    : 5;
 
   const [rows] = await db.query(
     `
@@ -234,6 +318,7 @@ const getPeminjamanAktif = async (limit = 5) => {
   }));
 };
 
+// Mengambil ketersediaan aset berdasarkan kategori.
 const getKetersediaanPerKategori = async () => {
   const [[stokRows], [pinjamRows]] = await Promise.all([
     db.query(
@@ -265,10 +350,17 @@ const getKetersediaanPerKategori = async () => {
   ]);
 
   const stokMap = new Map(
-    stokRows.map((row) => [row.kategori, toNumber(row.total_unit)])
+    stokRows.map((row) => [
+      row.kategori,
+      toNumber(row.total_unit),
+    ])
   );
+
   const pinjamMap = new Map(
-    pinjamRows.map((row) => [row.kategori, toNumber(row.dipinjam)])
+    pinjamRows.map((row) => [
+      row.kategori,
+      toNumber(row.dipinjam),
+    ])
   );
 
   return KATEGORI_BARANG.map((kategori) => {
@@ -286,6 +378,7 @@ const getKetersediaanPerKategori = async () => {
   });
 };
 
+// Mengambil sebaran jumlah unit berdasarkan area.
 const getSebaranUnit = async () => {
   const [rows] = await db.query(
     `
@@ -305,14 +398,20 @@ const getSebaranUnit = async () => {
     jumlah: toNumber(row.jumlah),
   }));
 
-  const total = mapped.reduce((sum, item) => sum + item.jumlah, 0);
+  const total = mapped.reduce(
+    (sum, item) => sum + item.jumlah,
+    0
+  );
 
   return mapped.map((item) => ({
     ...item,
-    persentase: Math.round(roundPercent(item.jumlah, total, 1)),
+    persentase: Math.round(
+      roundPercent(item.jumlah, total, 1)
+    ),
   }));
 };
 
+// Mengambil data stok opname terakhir.
 const getStokOpnameTerakhir = async () => {
   const [sesiRows] = await db.query(
     `
@@ -347,13 +446,17 @@ const getStokOpnameTerakhir = async () => {
   }
 
   const sesi = sesiRows[0];
+
   const tanggalSelesai = sesi.tanggal_selesai
     ? new Date(sesi.tanggal_selesai)
     : null;
 
   let jadwalBerikutnya = null;
 
-  if (tanggalSelesai && !Number.isNaN(tanggalSelesai.getTime())) {
+  if (
+    tanggalSelesai &&
+    !Number.isNaN(tanggalSelesai.getTime())
+  ) {
     const next = new Date(tanggalSelesai);
     next.setMonth(next.getMonth() + 1);
     jadwalBerikutnya = next;
@@ -372,6 +475,7 @@ const getStokOpnameTerakhir = async () => {
   };
 };
 
+// Mengambil seluruh data Dashboard.
 const getDashboard = async ({ nip, role }) => {
   const isWakasek = role === ROLE_WAKASEK;
 
@@ -382,8 +486,10 @@ const getDashboard = async ({ nip, role }) => {
     getPeminjamanAktif(5),
     getKetersediaanPerKategori(),
     getSebaranUnit(),
+    getAktivitasTerbaru(),
   ];
 
+  // Stok opname terakhir hanya ditampilkan untuk Wakasek Sarpras.
   if (isWakasek) {
     tasks.push(getStokOpnameTerakhir());
   }
@@ -395,6 +501,7 @@ const getDashboard = async ({ nip, role }) => {
     daftarPinjam,
     ketersediaanPerKategori,
     sebaranUnit,
+    aktivitasTerbaru,
     stokOpname,
   ] = await Promise.all(tasks);
 
@@ -405,17 +512,23 @@ const getDashboard = async ({ nip, role }) => {
       nama: null,
       role,
     },
+
     kpi: {
       total_jenis_barang: kpi.total_jenis_barang,
       total_unit_fisik: kpi.total_unit_fisik,
       sedang_dipinjam: kpi.sedang_dipinjam,
       perlu_perbaikan: kpi.perlu_perbaikan,
     },
+
     distribusi_kondisi: {
       baik: {
         jumlah: kpi.distribusi.baik,
-        persentase: roundPercent(kpi.distribusi.baik, totalDistribusi),
+        persentase: roundPercent(
+          kpi.distribusi.baik,
+          totalDistribusi
+        ),
       },
+
       rusak_ringan: {
         jumlah: kpi.distribusi.rusak_ringan,
         persentase: roundPercent(
@@ -423,6 +536,7 @@ const getDashboard = async ({ nip, role }) => {
           totalDistribusi
         ),
       },
+
       rusak_berat: {
         jumlah: kpi.distribusi.rusak_berat,
         persentase: roundPercent(
@@ -430,15 +544,19 @@ const getDashboard = async ({ nip, role }) => {
           totalDistribusi
         ),
       },
+
       kondisi_per_area: kondisiPerArea,
     },
+
     sedang_dipinjam: {
       daftar: daftarPinjam,
       ketersediaan_per_kategori: ketersediaanPerKategori,
     },
+
     sebaran_unit: sebaranUnit,
-    // Kontrak field: { id, aktor, aksi, target, waktu }
-    aktivitas_terbaru: [],
+
+    // Lima aktivitas terbaru dari service riwayat aktivitas.
+    aktivitas_terbaru: aktivitasTerbaru,
   };
 
   if (isWakasek) {
