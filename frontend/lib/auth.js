@@ -2,8 +2,55 @@ const TOKEN_KEY = "sima_token";
 const USER_KEY = "sima_user";
 const REMEMBER_KEY = "sima_remember";
 
+export const SESSION_EXPIRED_EVENT = "sima:session-expired";
+
 function canUseStorage() {
   return typeof window !== "undefined";
+}
+
+function parseJwtPayload(token) {
+  if (!token || typeof token !== "string") {
+    return null;
+  }
+
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return null;
+  }
+
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const json = atob(padded);
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+export function isTokenExpired(token) {
+  if (!token) {
+    return true;
+  }
+
+  const payload = parseJwtPayload(token);
+  if (!payload) {
+    return true;
+  }
+
+  if (typeof payload.exp === "number") {
+    return payload.exp * 1000 <= Date.now();
+  }
+
+  return false;
+}
+
+export function notifySessionExpired() {
+  if (!canUseStorage()) {
+    return;
+  }
+
+  window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
 }
 
 function readFromStorages(key) {
@@ -64,6 +111,11 @@ export function isRemembered() {
   return localStorage.getItem(REMEMBER_KEY) === "1";
 }
 
-export function isAuthenticated() {
+export function hasStoredSession() {
   return Boolean(getToken());
+}
+
+export function isAuthenticated() {
+  const token = getToken();
+  return Boolean(token) && !isTokenExpired(token);
 }

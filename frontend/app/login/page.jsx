@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { loginRequest } from "@/lib/api";
-import { isAuthenticated, isRemembered, saveSession } from "@/lib/auth";
+import { isAuthenticated, isRemembered, saveSession, getUser } from "@/lib/auth";
+import { getDefaultRouteByRole } from "@/lib/permissions";
 
 const FEATURES = [
   {
@@ -78,7 +79,8 @@ export default function LoginPage() {
     setRememberDevice(isRemembered());
 
     if (isAuthenticated()) {
-      router.replace("/dashboard");
+      const currentUser = getUser();
+      router.replace(getDefaultRouteByRole(currentUser?.role));
     }
   }, [router]);
 
@@ -105,7 +107,7 @@ export default function LoginPage() {
         },
         rememberDevice,
       );
-      router.replace("/dashboard");
+      router.replace(getDefaultRouteByRole(result.user?.role));
     } catch (error) {
       setErrorMessage(error.message || "Login tidak berhasil.");
     } finally {

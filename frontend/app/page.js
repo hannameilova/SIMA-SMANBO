@@ -2,13 +2,20 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { isAuthenticated } from "@/lib/auth";
+import { isAuthenticated, getUser } from "@/lib/auth";
+import { getDefaultRouteByRole } from "@/lib/permissions";
 
 export default function HomePage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace(isAuthenticated() ? "/dashboard" : "/login");
+    if (!isAuthenticated()) {
+      router.replace("/login");
+      return;
+    }
+
+    const user = getUser();
+    router.replace(getDefaultRouteByRole(user?.role));
   }, [router]);
 
   return (

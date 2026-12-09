@@ -211,6 +211,7 @@ const createAset = async ({
   tahun_pengadaan,
   id_lokasi,
   jumlah,
+  distribusi,
 }) => {
   const connection = await db.getConnection();
   let transaksiAktif = false;
@@ -220,16 +221,52 @@ const createAset = async ({
     await connection.beginTransaction();
     transaksiAktif = true;
 
-    const [lokasi] = await connection.query(
-      `SELECT id
-       FROM lokasi
-       WHERE id = ?
-       LIMIT 1`,
-      [id_lokasi]
+    const items =
+      Array.isArray(distribusi) && distribusi.length > 0
+        ? distribusi
+        : [{ id_lokasi, jumlah }];
+
+    if (items.length === 0) {
+      const error = new Error("Minimal satu lokasi harus dipilih.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const uniqueLokasiIds = [...new Set(items.map((item) => Number(item.id_lokasi)))];
+
+    if (uniqueLokasiIds.length !== items.length) {
+      const error = new Error("Lokasi pada distribusi tidak boleh duplikat.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const totalDistribusi = items.reduce(
+      (sum, item) => sum + Number(item.jumlah || 0),
+      0
     );
 
-    if (lokasi.length === 0) {
-      throw new Error("Lokasi tidak ditemukan.");
+    if (totalDistribusi !== Number(jumlah)) {
+      const error = new Error(
+        "Total distribusi harus sama dengan total jumlah unit pengadaan."
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Validasi seluruh lokasi ada di database
+    const [lokasiRows] = await connection.query(
+      `
+        SELECT id
+        FROM lokasi
+        WHERE id IN (?)
+      `,
+      [uniqueLokasiIds]
+    );
+
+    if (lokasiRows.length !== uniqueLokasiIds.length) {
+      const error = new Error("Sebagian atau seluruh lokasi tidak ditemukan.");
+      error.statusCode = 400;
+      throw error;
     }
 
     const [existingBarang] = await connection.query(
@@ -241,9 +278,11 @@ const createAset = async ({
     );
 
     if (existingBarang.length > 0) {
-      throw new Error(
+      const error = new Error(
         `Barang "${nama_barang}" sudah terdaftar dengan kode ${existingBarang[0].kode_barang}.`
       );
+      error.statusCode = 400;
+      throw error;
     }
 
     const [lastBarang] = await connection.query(
@@ -287,15 +326,27 @@ const createAset = async ({
 
     const id_pengadaan = pengadaanResult.insertId;
 
+    // Buat stok awal untuk setiap lokasi distribusi
+    const stokValues = items.map((item) => [
+      id_pengadaan,
+      Number(item.id_lokasi),
+      Number(item.jumlah),
+      "baik",
+      "aktif",
+    ]);
+
     await connection.query(
-      `INSERT INTO stok_lokasi (
-         id_pengadaan,
-         id_lokasi,
-         jumlah,
-         kondisi,
-         status_penggunaan
-       ) VALUES (?, ?, ?, 'baik', 'aktif')`,
-      [id_pengadaan, id_lokasi, jumlah]
+      `
+        INSERT INTO stok_lokasi (
+          id_pengadaan,
+          id_lokasi,
+          jumlah,
+          kondisi,
+          status_penggunaan
+        )
+        VALUES ?
+      `,
+      [stokValues]
     );
 
     await connection.commit();
@@ -307,10 +358,13 @@ const createAset = async ({
       nama_barang,
       kategori,
       tahun_pengadaan,
-      id_lokasi,
       jumlah,
-      kondisi: "baik",
-      status_penggunaan: "aktif",
+      distribusi: items.map((item) => ({
+        id_lokasi: Number(item.id_lokasi),
+        jumlah: Number(item.jumlah),
+        kondisi: "baik",
+        status_penggunaan: "aktif",
+      })),
     };
   } catch (error) {
     if (transaksiAktif) {

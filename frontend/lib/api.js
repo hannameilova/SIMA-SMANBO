@@ -1,8 +1,4 @@
-import {
-  clearSession,
-  getToken,
-  notifySessionExpired,
-} from "./auth";
+import { clearSession, getToken, notifySessionExpired } from "./auth";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
@@ -94,10 +90,7 @@ export async function apiRequest(path, options = {}) {
       notifySessionExpired();
     }
 
-    const error = new Error(
-      data.message || "Terjadi kesalahan pada server."
-    );
-
+    const error = new Error(data.message || "Terjadi kesalahan pada server.");
     error.status = response.status;
     error.data = data;
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import AccessDeniedState from "@/components/AccessDeniedState";
 
 export default function MasterInventarisAccessGuard({ children }) {
   const [access, setAccess] = useState("checking");
@@ -64,16 +65,7 @@ export default function MasterInventarisAccessGuard({ children }) {
   }
 
   if (access === "denied") {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center px-4">
-        <p
-          role="alert"
-          className="text-center text-sm font-medium text-red-600"
-        >
-          Anda tidak memiliki akses ke modul Master Inventaris.
-        </p>
-      </div>
-    );
+    return <AccessDeniedState />;
   }
 
   return children;
