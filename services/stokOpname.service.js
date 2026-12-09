@@ -1306,8 +1306,168 @@ const confirmSesiStokOpname = async (idOpname) => {
   }
 };
 
+// Mengambil daftar aset sistem pada satu ruangan (mode lihat saja)
+const getAsetLokasi = async (idLokasi) => {
+  const [lokasiRows] = await db.query(
+    `SELECT
+       l.id,
+       l.nama_lokasi,
+       l.kategori,
+       l.kategori_lainnya,
+       sesi_terakhir.id_opname AS id_opname,
+       CASE
+         WHEN sesi_terakhir.status IS NULL
+           THEN 'belum_diperiksa'
+         WHEN sesi_terakhir.status IN ('draft', 'berlangsung')
+           THEN 'berlangsung'
+         WHEN sesi_terakhir.status = 'selesai'
+           THEN 'selesai_opname'
+         ELSE 'belum_diperiksa'
+       END AS status_opname,
+       riwayat_opname.terakhir_opname AS terakhir_opname
+     FROM lokasi l
+     LEFT JOIN (
+       SELECT
+         so.id_opname,
+         so.id_lokasi,
+         so.status
+       FROM stok_opname so
+       INNER JOIN (
+         SELECT
+           id_lokasi,
+           MAX(id_opname) AS id_opname
+         FROM stok_opname
+         GROUP BY id_lokasi
+       ) terbaru
+         ON terbaru.id_opname = so.id_opname
+     ) sesi_terakhir
+       ON sesi_terakhir.id_lokasi = l.id
+     LEFT JOIN (
+       SELECT
+         id_lokasi,
+         MAX(tanggal_selesai) AS terakhir_opname
+       FROM stok_opname
+       WHERE status = 'selesai'
+         AND tanggal_selesai IS NOT NULL
+       GROUP BY id_lokasi
+     ) riwayat_opname
+       ON riwayat_opname.id_lokasi = l.id
+     WHERE l.id = ?
+     LIMIT 1`,
+    [idLokasi]
+  );
+
+  if (lokasiRows.length === 0) {
+    const error = new Error("Ruangan tidak ditemukan.");
+    error.code = "LOKASI_NOT_FOUND";
+    throw error;
+  }
+
+  const lokasi = lokasiRows[0];
+
+  const [stokRows] = await db.query(
+    `SELECT
+       sl.id_stok,
+       sl.id_pengadaan,
+       sl.kondisi,
+       sl.jumlah,
+       pb.tahun_pengadaan,
+       b.id_barang,
+       b.kode_barang,
+       b.nama_barang,
+       b.kategori
+     FROM stok_lokasi sl
+     INNER JOIN pengadaan_barang pb
+       ON pb.id_pengadaan = sl.id_pengadaan
+     INNER JOIN barang b
+       ON b.id_barang = pb.id_barang
+     WHERE sl.id_lokasi = ?
+       AND sl.jumlah > 0
+     ORDER BY
+       b.nama_barang ASC,
+       pb.tahun_pengadaan DESC,
+       sl.id_pengadaan ASC,
+       sl.id_stok ASC`,
+    [idLokasi]
+  );
+
+  const uniqueBarangIds = new Set();
+  const itemMap = new Map();
+
+  let totalUnit = 0;
+  let kondisiBaik = 0;
+  let kondisiRusakRingan = 0;
+  let kondisiRusakBerat = 0;
+
+  for (const row of stokRows) {
+    const idBarang = Number(row.id_barang);
+    const idPengadaan = Number(row.id_pengadaan);
+    const jumlah = Number(row.jumlah ?? 0);
+    const kondisi = row.kondisi;
+
+    uniqueBarangIds.add(idBarang);
+    totalUnit += jumlah;
+
+    if (kondisi === "baik") {
+      kondisiBaik += jumlah;
+    } else if (kondisi === "rusak_ringan") {
+      kondisiRusakRingan += jumlah;
+    } else if (kondisi === "rusak_berat") {
+      kondisiRusakBerat += jumlah;
+    }
+
+    const groupKey = `${idBarang}-${idPengadaan}`;
+
+    if (!itemMap.has(groupKey)) {
+      itemMap.set(groupKey, {
+        id_barang: idBarang,
+        kode_barang: row.kode_barang,
+        nama_barang: row.nama_barang,
+        kategori: row.kategori,
+        id_pengadaan: idPengadaan,
+        tahun_pengadaan: Number(row.tahun_pengadaan),
+        total_unit: 0,
+        kondisi: {
+          baik: 0,
+          rusak_ringan: 0,
+          rusak_berat: 0,
+        },
+      });
+    }
+
+    const entry = itemMap.get(groupKey);
+    entry.total_unit += jumlah;
+
+    if (kondisi === "baik" || kondisi === "rusak_ringan" || kondisi === "rusak_berat") {
+      entry.kondisi[kondisi] += jumlah;
+    }
+  }
+
+  return {
+    lokasi: {
+      id: Number(lokasi.id),
+      nama_lokasi: lokasi.nama_lokasi,
+      kategori: lokasi.kategori,
+      kategori_lainnya: lokasi.kategori_lainnya,
+      id_opname: lokasi.id_opname === null ? null : Number(lokasi.id_opname),
+      status_opname: lokasi.status_opname,
+      terakhir_opname: lokasi.terakhir_opname,
+    },
+    ringkasan: {
+      jumlah_jenis_barang: uniqueBarangIds.size,
+      total_unit: totalUnit,
+      kondisi_baik: kondisiBaik,
+      kondisi_rusak_ringan: kondisiRusakRingan,
+      kondisi_rusak_berat: kondisiRusakBerat,
+      kondisi_rusak_total: kondisiRusakRingan + kondisiRusakBerat,
+    },
+    daftar_aset: Array.from(itemMap.values()),
+  };
+};
+
 module.exports = {
   getLokasiUntukStokOpname,
+  getAsetLokasi,
   createSesiStokOpname,
   getBarangSesi,
   saveHasilPemeriksaan,

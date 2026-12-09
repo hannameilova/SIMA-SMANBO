@@ -104,18 +104,22 @@ export default function PilihRuanganView() {
     setActionError("Status ruangan tidak dikenali. Silakan muat ulang daftar ruangan.");
   }
 
-  // Melihat hasil sesi opname terakhir
+  // Melihat daftar aset ruangan atau hasil opname terakhir
   function handleViewResult(room) {
-    const idOpname = ambilIdOpname(room);
-
-    if (!idOpname) {
-      setActionError(
-        "ID sesi opname tidak tersedia. Data sesi terakhir belum diterima dari server."
-      );
+    if (!room?.id) {
+      setActionError("ID ruangan tidak valid.");
       return;
     }
 
-    router.push(`/stok-opname/${idOpname}/ringkasan`);
+    const status = ambilStatusRuangan(room);
+    const idOpname = ambilIdOpname(room);
+
+    if (status === "selesai_opname" && idOpname) {
+      router.push(`/stok-opname/${idOpname}/ringkasan`);
+      return;
+    }
+
+    router.push(`/stok-opname/lokasi/${room.id}`);
   }
 
   function handleCancel() {

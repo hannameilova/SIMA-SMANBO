@@ -324,8 +324,40 @@ const confirmSesi = async (req, res) => {
   }
 };
 
+const getAsetLokasi = async (req, res) => {
+  try {
+    const idLokasi = Number(req.params.id_lokasi);
+
+    if (!Number.isSafeInteger(idLokasi) || idLokasi <= 0) {
+      return res.status(400).json({
+        message: "ID lokasi tidak valid.",
+      });
+    }
+
+    const data = await stokOpnameService.getAsetLokasi(idLokasi);
+
+    return res.status(200).json({
+      message: "Daftar aset lokasi berhasil diambil.",
+      data,
+    });
+  } catch (error) {
+    console.error("Get aset lokasi Stok Opname error:", error);
+
+    if (error.code === "LOKASI_NOT_FOUND") {
+      return res.status(404).json({
+        message: error.message,
+      });
+    }
+
+    return res.status(500).json({
+      message: "Terjadi kesalahan saat mengambil daftar aset lokasi.",
+    });
+  }
+};
+
 module.exports = {
   getLokasi,
+  getAsetLokasi,
   createSesi,
   getBarangSesi,
   savePemeriksaan,
