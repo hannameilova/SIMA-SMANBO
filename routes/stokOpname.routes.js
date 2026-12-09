@@ -6,6 +6,8 @@ const router = express.Router();
 
 router.get("/lokasi", stokOpnameController.getLokasi);
 
+router.get("/lokasi/:id_lokasi/aset", stokOpnameController.getAsetLokasi);
+
 router.post("/sesi", stokOpnameController.createSesi);
 
 router.get("/sesi/:id_opname/barang", stokOpnameController.getBarangSesi);

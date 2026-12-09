@@ -89,3 +89,12 @@ export async function confirmSesiStokOpname(idOpname) {
 
   return ambilData(response, "Stok opname gagal dikonfirmasi.");
 }
+
+export async function getAsetLokasiStokOpname(idLokasi, signal) {
+  const response = await apiRequest(
+    `${BASE}/lokasi/${encodeURIComponent(idLokasi)}/aset`,
+    { signal }
+  );
+
+  return ambilData(response, "Daftar aset ruangan tidak tersedia.");
+}
