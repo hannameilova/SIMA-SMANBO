@@ -147,6 +147,7 @@ const createAset = async (req, res) => {
       tahun_pengadaan,
       id_lokasi,
       jumlah,
+      distribusi,
     } = req.body;
 
     // Validasi nama barang
@@ -184,16 +185,7 @@ const createAset = async (req, res) => {
       });
     }
 
-    // Validasi lokasi
-    const lokasiId = Number(id_lokasi);
-
-    if (!Number.isInteger(lokasiId) || lokasiId <= 0) {
-      return res.status(400).json({
-        message: "Lokasi tidak valid.",
-      });
-    }
-
-    // Validasi jumlah
+    // Validasi jumlah total pengadaan
     const jumlahBarang = Number(jumlah);
 
     if (
@@ -205,12 +197,81 @@ const createAset = async (req, res) => {
       });
     }
 
+    // Normalisasi dan validasi distribusi lokasi
+    let distribusiNormalized = [];
+
+    if (distribusi !== undefined) {
+      if (!Array.isArray(distribusi) || distribusi.length === 0) {
+        return res.status(400).json({
+          message: "Minimal satu lokasi harus dipilih.",
+        });
+      }
+
+      const seenLokasi = new Set();
+
+      for (const item of distribusi) {
+        const lokasiId = Number(item?.id_lokasi);
+        const unitLokasi = Number(item?.jumlah);
+
+        if (!Number.isInteger(lokasiId) || lokasiId <= 0) {
+          return res.status(400).json({
+            message: "ID lokasi pada distribusi tidak valid.",
+          });
+        }
+
+        if (seenLokasi.has(lokasiId)) {
+          return res.status(400).json({
+            message: "Lokasi pada distribusi tidak boleh duplikat.",
+          });
+        }
+
+        if (!Number.isInteger(unitLokasi) || unitLokasi <= 0) {
+          return res.status(400).json({
+            message: "Setiap lokasi harus mendapatkan minimal 1 unit.",
+          });
+        }
+
+        seenLokasi.add(lokasiId);
+        distribusiNormalized.push({
+          id_lokasi: lokasiId,
+          jumlah: unitLokasi,
+        });
+      }
+
+      const totalDistribusi = distribusiNormalized.reduce(
+        (sum, item) => sum + item.jumlah,
+        0
+      );
+
+      if (totalDistribusi !== jumlahBarang) {
+        return res.status(400).json({
+          message: `Total distribusi (${totalDistribusi}) harus sama dengan total jumlah unit pengadaan (${jumlahBarang}).`,
+        });
+      }
+    } else {
+      // Kompatibilitas input satu lokasi
+      const lokasiId = Number(id_lokasi);
+
+      if (!Number.isInteger(lokasiId) || lokasiId <= 0) {
+        return res.status(400).json({
+          message: "Lokasi tidak valid.",
+        });
+      }
+
+      distribusiNormalized = [
+        {
+          id_lokasi: lokasiId,
+          jumlah: jumlahBarang,
+        },
+      ];
+    }
+
     const aset = await asetService.createAset({
       nama_barang: normalizeNamaBarang(nama_barang),
       kategori,
       tahun_pengadaan: tahun,
-      id_lokasi: lokasiId,
       jumlah: jumlahBarang,
+      distribusi: distribusiNormalized,
     });
 
     return res.status(201).json({
@@ -220,7 +281,7 @@ const createAset = async (req, res) => {
   } catch (error) {
     console.error("Create aset error:", error.message);
 
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
       message: error.message || "Terjadi kesalahan pada server.",
     });
   }

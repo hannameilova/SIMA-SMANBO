@@ -69,7 +69,7 @@ export async function getAsetById(id) {
     });
 }
 
-export async function createAset({ nama_barang, kategori, lokasiId, jumlahBarang }) {
+export async function createAset(payload) {
   return apiRequest("/aset", {
     method: "POST",
     body: JSON.stringify(payload),
