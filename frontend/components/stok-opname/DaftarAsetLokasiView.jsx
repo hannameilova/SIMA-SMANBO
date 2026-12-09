@@ -42,7 +42,10 @@ function formatKategoriBarang(kategori) {
 }
 
 function getStatusBadgeInfo(statusOpname) {
-  if (statusOpname === "berlangsung" || statusOpname === "sedang_berlangsung") {
+  if (
+    statusOpname === "berlangsung" ||
+    statusOpname === "sedang_berlangsung"
+  ) {
     return {
       label: "Sedang Berlangsung",
       badgeClass: "border-blue-200/80 bg-blue-50 text-blue-600",
@@ -50,7 +53,10 @@ function getStatusBadgeInfo(statusOpname) {
     };
   }
 
-  if (statusOpname === "selesai_opname" || statusOpname === "selesai") {
+  if (
+    statusOpname === "selesai_opname" ||
+    statusOpname === "selesai"
+  ) {
     return {
       label: "Selesai Opname",
       badgeClass: "border-emerald-200/80 bg-emerald-50 text-emerald-700",
@@ -67,7 +73,9 @@ function getStatusBadgeInfo(statusOpname) {
 
 export default function DaftarAsetLokasiView({ idLokasi }) {
   const router = useRouter();
-  const idValid = Number.isSafeInteger(idLokasi) && idLokasi > 0;
+
+  const idValid =
+    Number.isSafeInteger(idLokasi) && idLokasi > 0;
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -76,6 +84,7 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
   const [startingSession, setStartingSession] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Mengambil data inventaris terbaru dari backend.
   useEffect(() => {
     if (!idValid) return;
 
@@ -95,7 +104,12 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
           setData(hasil);
         }
       } catch (err) {
-        if (controller.signal.aborted || err?.name === "AbortError") return;
+        if (
+          controller.signal.aborted ||
+          err?.name === "AbortError"
+        ) {
+          return;
+        }
 
         setError(
           err instanceof Error
@@ -109,24 +123,124 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
       }
     }
 
+    // Fungsi untuk meminta pemuatan ulang data.
+    const refresh = () => {
+      setReloadKey((nilai) => nilai + 1);
+    };
+
+    // Perubahan stok dari halaman Master Inventaris
+    // pada tab browser yang sama.
+    const handleUpdateStok = (event) => {
+      const idLokasiBerubah = Number(
+        event.detail?.id_lokasi
+      );
+
+      if (
+        !Number.isSafeInteger(idLokasiBerubah) ||
+        idLokasiBerubah === Number(idLokasi)
+      ) {
+        refresh();
+      }
+    };
+
+    // Perubahan stok dari tab browser lainnya.
+    const handleStorage = (event) => {
+      if (
+        event.key !== "sima:stok-lokasi-updated" ||
+        !event.newValue
+      ) {
+        return;
+      }
+
+      try {
+        const perubahan = JSON.parse(event.newValue);
+
+        const idLokasiBerubah = Number(
+          perubahan?.id_lokasi
+        );
+
+        if (
+          !Number.isSafeInteger(idLokasiBerubah) ||
+          idLokasiBerubah === Number(idLokasi)
+        ) {
+          refresh();
+        }
+      } catch (error) {
+        console.warn(
+          "Data pemberitahuan perubahan stok tidak valid:",
+          error
+        );
+      }
+    };
+
+    // Ketika pengguna kembali ke tab browser.
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        refresh();
+      }
+    };
+
+    // Pengambilan data pertama kali.
     muat();
 
-    return () => controller.abort();
+    // Pendaftaran event untuk pembaruan data.
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("popstate", refresh);
+
+    window.addEventListener(
+      "sima:stok-lokasi-updated",
+      handleUpdateStok
+    );
+
+    window.addEventListener("storage", handleStorage);
+
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibility
+    );
+
+    // Bersihkan listener dan request lama.
+    return () => {
+      controller.abort();
+
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("popstate", refresh);
+
+      window.removeEventListener(
+        "sima:stok-lokasi-updated",
+        handleUpdateStok
+      );
+
+      window.removeEventListener("storage", handleStorage);
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibility
+      );
+    };
   }, [idLokasi, idValid, reloadKey]);
 
+  // Memulai atau melanjutkan sesi Stok Opname.
   const handleMulaiOpname = useCallback(async () => {
     if (!data?.lokasi || startingSession) return;
 
     const statusOpname = data.lokasi.status_opname;
     const idOpnameAktif = Number(data.lokasi.id_opname);
 
-    // Jika sudah ada sesi aktif, langsung lanjutkan tanpa membuat duplikat
+    // Jika sudah ada sesi aktif, langsung lanjutkan.
     if (
-      (statusOpname === "berlangsung" || statusOpname === "sedang_berlangsung") &&
+      (
+        statusOpname === "berlangsung" ||
+        statusOpname === "sedang_berlangsung"
+      ) &&
       Number.isSafeInteger(idOpnameAktif) &&
       idOpnameAktif > 0
     ) {
-      router.push(`/stok-opname/${idOpnameAktif}/pengecekan`);
+      router.push(
+        `/stok-opname/${idOpnameAktif}/pengecekan`
+      );
       return;
     }
 
@@ -134,19 +248,33 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
     setErrorAksi("");
 
     try {
-      const sesi = await createSesiStokOpname(data.lokasi.id);
+      const sesi = await createSesiStokOpname(
+        data.lokasi.id
+      );
+
       const idOpname = Number(sesi?.id_opname);
 
-      if (!Number.isSafeInteger(idOpname) || idOpname <= 0) {
-        throw new Error("Sesi stok opname berhasil dibuat tanpa ID sesi.");
+      if (
+        !Number.isSafeInteger(idOpname) ||
+        idOpname <= 0
+      ) {
+        throw new Error(
+          "Sesi stok opname berhasil dibuat tanpa ID sesi."
+        );
       }
 
       router.push(`/stok-opname/${idOpname}/pengecekan`);
     } catch (err) {
       if (err?.status === 409) {
         const idAktif = Number(err?.data?.id_opname);
-        if (Number.isSafeInteger(idAktif) && idAktif > 0) {
-          router.push(`/stok-opname/${idAktif}/pengecekan`);
+
+        if (
+          Number.isSafeInteger(idAktif) &&
+          idAktif > 0
+        ) {
+          router.push(
+            `/stok-opname/${idAktif}/pengecekan`
+          );
           return;
         }
       }
@@ -161,26 +289,39 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
     }
   }, [data, router, startingSession]);
 
-  const pesanError = idValid ? error : "ID lokasi ruangan tidak valid.";
+  const pesanError = idValid
+    ? error
+    : "ID lokasi ruangan tidak valid.";
 
   const lokasi = data?.lokasi;
   const ringkasan = data?.ringkasan;
   const daftarAset = data?.daftar_aset ?? [];
 
-  const statusOpname = lokasi?.status_opname ?? "belum_diperiksa";
+  const statusOpname =
+    lokasi?.status_opname ?? "belum_diperiksa";
+
   const sedangBerlangsung =
-    statusOpname === "berlangsung" || statusOpname === "sedang_berlangsung";
+    statusOpname === "berlangsung" ||
+    statusOpname === "sedang_berlangsung";
+
   const sudahSelesai =
-    statusOpname === "selesai_opname" || statusOpname === "selesai";
+    statusOpname === "selesai_opname" ||
+    statusOpname === "selesai";
 
   const statusBadge = getStatusBadgeInfo(statusOpname);
   const StatusIcon = statusBadge.Icon;
 
   const kategoriLabel = lokasi
-    ? labelKategoriRuangan(lokasi.kategori, lokasi.kategori_lainnya)
+    ? labelKategoriRuangan(
+        lokasi.kategori,
+        lokasi.kategori_lainnya
+      )
     : "";
 
-  const terakhirOpnameInfo = formatTerakhirOpname(lokasi?.terakhir_opname);
+  const terakhirOpnameInfo = formatTerakhirOpname(
+    lokasi?.terakhir_opname
+  );
+
   const riwayatChipLabel = lokasi?.terakhir_opname
     ? terakhirOpnameInfo.teks
     : "Belum Pernah";
@@ -194,7 +335,10 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
   return (
     <div className="min-h-full bg-[#f7f9fc]">
       <div className="mx-auto w-full max-w-[1500px] px-3.5 py-5 sm:px-5 sm:py-6 md:px-6 lg:px-8 lg:py-7">
-        <StokOpnamePageHeader tahapAktif={1} subjudul={subjudulHeader} />
+        <StokOpnamePageHeader
+          tahapAktif={1}
+          subjudul={subjudulHeader}
+        />
 
         <div className="mt-4 space-y-4 sm:mt-5">
           {idValid && loading ? (
@@ -214,14 +358,17 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
               </h2>
 
               <p className="mx-auto mt-1.5 max-w-lg text-xs leading-6 text-slate-500 sm:text-sm">
-                {pesanError || "Data aset ruangan tidak tersedia."}
+                {pesanError ||
+                  "Data aset ruangan tidak tersedia."}
               </p>
 
               <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
                 {idValid && (
                   <button
                     type="button"
-                    onClick={() => setReloadKey((nilai) => nilai + 1)}
+                    onClick={() =>
+                      setReloadKey((nilai) => nilai + 1)
+                    }
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700 sm:text-sm"
                   >
                     <RefreshCw className="h-4 w-4" />
@@ -247,6 +394,7 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                     <p className="text-xs font-medium text-slate-500">
                       Ruangan
                     </p>
+
                     <h2 className="mt-0.5 text-base font-bold text-slate-900 sm:text-lg">
                       {lokasi.nama_lokasi}
                     </h2>
@@ -257,7 +405,10 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                         <span>{kategoriLabel}</span>
                       </span>
 
-                      <span aria-hidden="true" className="text-slate-300">
+                      <span
+                        aria-hidden="true"
+                        className="text-slate-300"
+                      >
                         •
                       </span>
 
@@ -285,9 +436,12 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                   <p className="text-xs font-medium text-slate-500">
                     Data Inventaris Sistem
                   </p>
+
                   <h2 className="mt-0.5 text-lg font-extrabold text-slate-900 sm:text-xl">
-                    {formatAngka(ringkasan.jumlah_jenis_barang)} Jenis Barang
-                    Terdaftar
+                    {formatAngka(
+                      ringkasan.jumlah_jenis_barang
+                    )}{" "}
+                    Jenis Barang Terdaftar
                   </h2>
                 </div>
 
@@ -313,7 +467,8 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
 
                 <div className="mt-3.5 flex flex-wrap items-center gap-2">
                   <span className="rounded-lg border border-blue-400 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                    Total Sistem: {formatAngka(ringkasan.total_unit)} Unit
+                    Total Sistem:{" "}
+                    {formatAngka(ringkasan.total_unit)} Unit
                   </span>
 
                   <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
@@ -325,7 +480,8 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
               {/* Tabel Rincian Barang */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
                 <h2 className="text-base font-bold text-slate-900">
-                  Rincian Barang ({formatAngka(daftarAset.length)})
+                  Rincian Barang (
+                  {formatAngka(daftarAset.length)})
                 </h2>
 
                 <div className="mt-3.5 overflow-x-auto rounded-xl border border-slate-200">
@@ -338,18 +494,21 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                         >
                           No
                         </th>
+
                         <th
                           rowSpan={2}
                           className="min-w-[240px] border-b border-r border-slate-200 px-4 py-3 align-middle"
                         >
                           Nama Barang
                         </th>
+
                         <th
                           rowSpan={2}
                           className="w-28 whitespace-nowrap border-b border-r border-slate-200 px-3 py-3 text-center align-middle"
                         >
                           Total Unit
                         </th>
+
                         <th
                           colSpan={3}
                           className="border-b border-slate-200 px-3 py-2 text-center"
@@ -362,9 +521,11 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                         <th className="w-28 whitespace-nowrap border-b border-r border-slate-200 bg-emerald-50/90 px-3 py-2 text-center text-emerald-700">
                           Baik
                         </th>
+
                         <th className="w-32 whitespace-nowrap border-b border-r border-slate-200 bg-amber-50/90 px-3 py-2 text-center text-amber-700">
                           Rusak Ringan
                         </th>
+
                         <th className="w-32 whitespace-nowrap border-b border-slate-200 bg-rose-50/90 px-3 py-2 text-center text-rose-700">
                           Rusak Berat
                         </th>
@@ -415,14 +576,18 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
 
                             <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3.5 text-center">
                               <KondisiUnitBadge
-                                jumlah={item.kondisi?.rusak_ringan ?? 0}
+                                jumlah={
+                                  item.kondisi?.rusak_ringan ?? 0
+                                }
                                 jenis="rusak_ringan"
                               />
                             </td>
 
                             <td className="whitespace-nowrap px-3 py-3.5 text-center">
                               <KondisiUnitBadge
-                                jumlah={item.kondisi?.rusak_berat ?? 0}
+                                jumlah={
+                                  item.kondisi?.rusak_berat ?? 0
+                                }
                                 jenis="rusak_berat"
                               />
                             </td>
@@ -479,7 +644,10 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                     <button
                       type="button"
                       onClick={handleMulaiOpname}
-                      disabled={startingSession || daftarAset.length === 0}
+                      disabled={
+                        startingSession ||
+                        daftarAset.length === 0
+                      }
                       className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                     >
                       {startingSession ? (
@@ -494,6 +662,7 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                               ? "Lanjutkan Stok Opname"
                               : "Mulai Stok Opname"}
                           </span>
+
                           <ArrowRight className="h-4 w-4" />
                         </>
                       )}
@@ -515,7 +684,10 @@ function StatistikBox({ label, nilai, warna }) {
       <p className={`text-2xl font-extrabold leading-none ${warna}`}>
         {formatAngka(nilai)}
       </p>
-      <p className="mt-1.5 text-xs font-medium text-slate-500">{label}</p>
+
+      <p className="mt-1.5 text-xs font-medium text-slate-500">
+        {label}
+      </p>
     </div>
   );
 }
@@ -540,7 +712,8 @@ function KondisiUnitBadge({ jumlah, jenis }) {
   return (
     <span
       className={`inline-flex min-w-[28px] items-center justify-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-        kelasJenis[jenis] ?? "border-slate-200 bg-slate-100 text-slate-600"
+        kelasJenis[jenis] ??
+        "border-slate-200 bg-slate-100 text-slate-600"
       }`}
     >
       {formatAngka(nilai)}

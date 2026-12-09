@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const stokOpnameService = require("./stokOpname.service");
 
 const getAllAset = async (search, kategori, lokasiId) => {
   const params = [];
@@ -10,7 +11,32 @@ const getAllAset = async (search, kategori, lokasiId) => {
       b.nama_barang,
       b.kategori,
       COALESCE(SUM(sl.jumlah), 0) AS total_jumlah,
-      COUNT(DISTINCT sl.id_lokasi) AS total_lokasi
+      COUNT(DISTINCT sl.id_lokasi) AS total_lokasi,
+
+      (
+        COALESCE(
+          (
+            SELECT SUM(sl_aktif.jumlah)
+            FROM stok_lokasi sl_aktif
+            JOIN pengadaan_barang pb_aktif
+              ON sl_aktif.id_pengadaan = pb_aktif.id_pengadaan
+            WHERE pb_aktif.id_barang = b.id_barang
+              AND sl_aktif.status_penggunaan = 'aktif'
+          ),
+          0
+        )
+        -
+        COALESCE(
+          (
+            SELECT SUM(p.jumlah_pinjam)
+            FROM peminjaman p
+            WHERE p.id_barang = b.id_barang
+              AND p.status = 'dipinjam'
+          ),
+          0
+        )
+      ) AS stok_tersedia
+
     FROM barang b
 
     LEFT JOIN pengadaan_barang pb
@@ -20,18 +46,15 @@ const getAllAset = async (search, kategori, lokasiId) => {
       ON sl.id_pengadaan = pb.id_pengadaan
   `;
 
-  // Filter lokasi
   if (lokasiId) {
     query += `
       AND sl.id_lokasi = ?
     `;
-
     params.push(lokasiId);
   }
 
   const conditions = [];
 
-  // Filter pencarian
   if (search) {
     conditions.push(`
       (
@@ -41,11 +64,9 @@ const getAllAset = async (search, kategori, lokasiId) => {
     `);
 
     const keyword = `%${search}%`;
-
     params.push(keyword, keyword);
   }
 
-  // Filter kategori
   if (kategori) {
     conditions.push("b.kategori = ?");
     params.push(kategori);
@@ -183,6 +204,7 @@ const getSummaryAset = async () => {
   };
 };
 
+// Membuat aset baru beserta pengadaan dan stok awal.
 const createAset = async ({
   nama_barang,
   kategori,
@@ -191,18 +213,18 @@ const createAset = async ({
   jumlah,
 }) => {
   const connection = await db.getConnection();
+  let transaksiAktif = false;
+  let hasil;
 
   try {
     await connection.beginTransaction();
+    transaksiAktif = true;
 
-    // Validasi lokasi
     const [lokasi] = await connection.query(
-      `
-        SELECT id
-        FROM lokasi
-        WHERE id = ?
-        LIMIT 1
-      `,
+      `SELECT id
+       FROM lokasi
+       WHERE id = ?
+       LIMIT 1`,
       [id_lokasi]
     );
 
@@ -210,14 +232,11 @@ const createAset = async ({
       throw new Error("Lokasi tidak ditemukan.");
     }
 
-    // Validasi nama barang
     const [existingBarang] = await connection.query(
-      `
-        SELECT id_barang, kode_barang
-        FROM barang
-        WHERE LOWER(nama_barang) = LOWER(?)
-        LIMIT 1
-      `,
+      `SELECT id_barang, kode_barang
+       FROM barang
+       WHERE LOWER(nama_barang) = LOWER(?)
+       LIMIT 1`,
       [nama_barang]
     );
 
@@ -227,24 +246,18 @@ const createAset = async ({
       );
     }
 
-    // Generate kode barang
     const [lastBarang] = await connection.query(
-      `
-        SELECT kode_barang
-        FROM barang
-        ORDER BY id_barang DESC
-        LIMIT 1
-      `
+      `SELECT kode_barang
+       FROM barang
+       ORDER BY id_barang DESC
+       LIMIT 1`
     );
 
     let nextNumber = 1;
 
     if (lastBarang.length > 0) {
       const lastCode = lastBarang[0].kode_barang;
-      const number = parseInt(
-        lastCode.replace("BRG-", ""),
-        10
-      );
+      const number = parseInt(lastCode.replace("BRG-", ""), 10);
 
       if (!isNaN(number)) {
         nextNumber = number + 1;
@@ -253,64 +266,42 @@ const createAset = async ({
 
     const kode_barang = `BRG-${String(nextNumber).padStart(3, "0")}`;
 
-    // Buat master barang
     const [barangResult] = await connection.query(
-      `
-        INSERT INTO barang (
-          kode_barang,
-          nama_barang,
-          kategori
-        )
-        VALUES (?, ?, ?)
-      `,
-      [
-        kode_barang,
-        nama_barang,
-        kategori,
-      ]
+      `INSERT INTO barang (
+         kode_barang,
+         nama_barang,
+         kategori
+       ) VALUES (?, ?, ?)`,
+      [kode_barang, nama_barang, kategori]
     );
 
     const id_barang = barangResult.insertId;
 
-    // Buat data pengadaan
     const [pengadaanResult] = await connection.query(
-      `
-        INSERT INTO pengadaan_barang (
-          id_barang,
-          tahun_pengadaan
-        )
-        VALUES (?, ?)
-      `,
-      [
-        id_barang,
-        tahun_pengadaan,
-      ]
+      `INSERT INTO pengadaan_barang (
+         id_barang,
+         tahun_pengadaan
+       ) VALUES (?, ?)`,
+      [id_barang, tahun_pengadaan]
     );
 
     const id_pengadaan = pengadaanResult.insertId;
 
-    // Buat stok awal
     await connection.query(
-      `
-        INSERT INTO stok_lokasi (
-          id_pengadaan,
-          id_lokasi,
-          jumlah,
-          kondisi,
-          status_penggunaan
-        )
-        VALUES (?, ?, ?, 'baik', 'aktif')
-      `,
-      [
-        id_pengadaan,
-        id_lokasi,
-        jumlah,
-      ]
+      `INSERT INTO stok_lokasi (
+         id_pengadaan,
+         id_lokasi,
+         jumlah,
+         kondisi,
+         status_penggunaan
+       ) VALUES (?, ?, ?, 'baik', 'aktif')`,
+      [id_pengadaan, id_lokasi, jumlah]
     );
 
     await connection.commit();
+    transaksiAktif = false;
 
-    return {
+    hasil = {
       id_barang,
       kode_barang,
       nama_barang,
@@ -322,13 +313,37 @@ const createAset = async ({
       status_penggunaan: "aktif",
     };
   } catch (error) {
-    await connection.rollback();
+    if (transaksiAktif) {
+      await connection.rollback();
+    }
+
     throw error;
   } finally {
     connection.release();
   }
+
+  // Sinkronisasi setelah transaksi stok berhasil disimpan.
+  try {
+    hasil.jumlah_sesi_tersinkronisasi =
+      await stokOpnameService.sinkronkanSesiAktifUntukLokasi(
+        Number(id_lokasi)
+      );
+
+    hasil.sinkronisasi_sesi_berhasil = true;
+  } catch (syncError) {
+    hasil.sinkronisasi_sesi_berhasil = false;
+    hasil.jumlah_sesi_tersinkronisasi = 0;
+
+    console.error(
+      "Sinkronisasi Stok Opname setelah membuat aset gagal:",
+      syncError
+    );
+  }
+
+  return hasil;
 };
 
+// Mengambil detail aset beserta seluruh pengadaan dan lokasi.
 const getAsetById = async (id) => {
   const [barang] = await db.query(
     `
@@ -348,7 +363,6 @@ const getAsetById = async (id) => {
     return null;
   }
 
-  // Rincian pengadaan dan stok
   const [rincian] = await db.query(
     `
       SELECT
@@ -378,7 +392,6 @@ const getAsetById = async (id) => {
     0
   );
 
-  // Kelompokkan berdasarkan tahun pengadaan
   const pengadaanMap = {};
 
   for (const item of rincian) {
@@ -415,28 +428,30 @@ const getAsetById = async (id) => {
   };
 };
 
+// Menambahkan pengadaan ke aset yang sudah terdaftar.
 const createPengadaanAset = async (
   idBarang,
   { tahun_pengadaan, id_lokasi, jumlah }
 ) => {
   const connection = await db.getConnection();
+  let transaksiAktif = false;
+  let hasil;
 
   try {
     await connection.beginTransaction();
+    transaksiAktif = true;
 
-    // Validasi aset
+    // Kunci data barang selama proses pengadaan.
     const [barang] = await connection.query(
-      `
-        SELECT
+      `SELECT
           id_barang,
           kode_barang,
           nama_barang,
           kategori
-        FROM barang
-        WHERE id_barang = ?
-        LIMIT 1
-        FOR UPDATE
-      `,
+       FROM barang
+       WHERE id_barang = ?
+       LIMIT 1
+       FOR UPDATE`,
       [idBarang]
     );
 
@@ -446,14 +461,12 @@ const createPengadaanAset = async (
       throw error;
     }
 
-    // Validasi lokasi
+    // Validasi lokasi tujuan.
     const [lokasi] = await connection.query(
-      `
-        SELECT id, nama_lokasi
-        FROM lokasi
-        WHERE id = ?
-        LIMIT 1
-      `,
+      `SELECT id, nama_lokasi
+       FROM lokasi
+       WHERE id = ?
+       LIMIT 1`,
       [id_lokasi]
     );
 
@@ -463,15 +476,15 @@ const createPengadaanAset = async (
       throw error;
     }
 
-    // Cari pengadaan pada tahun yang dipilih
+    // Cari pengadaan pada tahun yang dipilih.
     const [pengadaan] = await connection.query(
-      `
-        SELECT id_pengadaan
-        FROM pengadaan_barang
-        WHERE id_barang = ?
-          AND tahun_pengadaan = ?
-        LIMIT 1
-      `,
+      `SELECT id_pengadaan
+       FROM pengadaan_barang
+       WHERE id_barang = ?
+         AND tahun_pengadaan = ?
+       ORDER BY id_pengadaan ASC
+       LIMIT 1
+       FOR UPDATE`,
       [idBarang, tahun_pengadaan]
     );
 
@@ -480,74 +493,110 @@ const createPengadaanAset = async (
     if (pengadaan.length > 0) {
       idPengadaan = pengadaan[0].id_pengadaan;
     } else {
-      // Buat pengadaan baru
       const [pengadaanBaru] = await connection.query(
-        `
-          INSERT INTO pengadaan_barang (
-            id_barang,
-            tahun_pengadaan
-          )
-          VALUES (?, ?)
-        `,
+        `INSERT INTO pengadaan_barang (
+           id_barang,
+           tahun_pengadaan
+         ) VALUES (?, ?)`,
         [idBarang, tahun_pengadaan]
       );
 
       idPengadaan = pengadaanBaru.insertId;
     }
 
-    // Tambahkan stok pada lokasi yang dipilih
-    await connection.query(
-      `
-        INSERT INTO stok_lokasi (
-          id_pengadaan,
-          id_lokasi,
-          jumlah,
-          kondisi,
-          status_penggunaan
-        )
-        VALUES (?, ?, ?, 'baik', 'aktif')
-        ON DUPLICATE KEY UPDATE
-          jumlah = jumlah + VALUES(jumlah)
-      `,
-      [idPengadaan, id_lokasi, jumlah]
+    // Cari penempatan stok aktif dan kondisi baik.
+    const [stokAda] = await connection.query(
+      `SELECT id_stok, jumlah
+       FROM stok_lokasi
+       WHERE id_pengadaan = ?
+         AND id_lokasi = ?
+         AND kondisi = 'baik'
+         AND status_penggunaan = 'aktif'
+       ORDER BY id_stok ASC
+       LIMIT 1
+       FOR UPDATE`,
+      [idPengadaan, id_lokasi]
     );
 
-    // Ambil jumlah stok terbaru
-    const [stok] = await connection.query(
-      `
-        SELECT id_stok, jumlah
-        FROM stok_lokasi
-        WHERE id_pengadaan = ?
-          AND id_lokasi = ?
-          AND kondisi = 'baik'
-          AND status_penggunaan = 'aktif'
-        LIMIT 1
-      `,
+    if (stokAda.length > 0) {
+      // Lokasi sudah memiliki stok untuk pengadaan tersebut.
+      await connection.query(
+        `UPDATE stok_lokasi
+         SET jumlah = jumlah + ?
+         WHERE id_stok = ?`,
+        [jumlah, stokAda[0].id_stok]
+      );
+    } else {
+      // Lokasi belum memiliki stok untuk pengadaan tersebut.
+      await connection.query(
+        `INSERT INTO stok_lokasi (
+           id_pengadaan,
+           id_lokasi,
+           jumlah,
+           kondisi,
+           status_penggunaan
+         ) VALUES (?, ?, ?, 'baik', 'aktif')`,
+        [idPengadaan, id_lokasi, jumlah]
+      );
+    }
+
+    // Ambil total stok terbaru.
+    const [stokTerbaru] = await connection.query(
+      `SELECT COALESCE(SUM(jumlah), 0) AS jumlah
+       FROM stok_lokasi
+       WHERE id_pengadaan = ?
+         AND id_lokasi = ?
+         AND kondisi = 'baik'
+         AND status_penggunaan = 'aktif'`,
       [idPengadaan, id_lokasi]
     );
 
     await connection.commit();
+    transaksiAktif = false;
 
-    return {
+    hasil = {
       id_barang: barang[0].id_barang,
       kode_barang: barang[0].kode_barang,
       nama_barang: barang[0].nama_barang,
       kategori: barang[0].kategori,
-      id_pengadaan: idPengadaan,
-      tahun_pengadaan,
-      id_lokasi: lokasi[0].id,
+      id_pengadaan: Number(idPengadaan),
+      tahun_pengadaan: Number(tahun_pengadaan),
+      id_lokasi: Number(lokasi[0].id),
       nama_lokasi: lokasi[0].nama_lokasi,
       jumlah_ditambahkan: Number(jumlah),
-      jumlah_stok_lokasi: Number(stok[0].jumlah),
+      jumlah_stok_lokasi: Number(stokTerbaru[0].jumlah),
       kondisi: "baik",
       status_penggunaan: "aktif",
     };
   } catch (error) {
-    await connection.rollback();
+    if (transaksiAktif) {
+      await connection.rollback();
+    }
+
     throw error;
   } finally {
     connection.release();
   }
+
+  // Setelah pengadaan tersimpan, sinkronkan sesi aktif pada lokasi.
+  try {
+    hasil.jumlah_sesi_tersinkronisasi =
+      await stokOpnameService.sinkronkanSesiAktifUntukLokasi(
+        Number(id_lokasi)
+      );
+
+    hasil.sinkronisasi_sesi_berhasil = true;
+  } catch (syncError) {
+    hasil.sinkronisasi_sesi_berhasil = false;
+    hasil.jumlah_sesi_tersinkronisasi = 0;
+
+    console.error(
+      "Sinkronisasi Stok Opname setelah tambah pengadaan gagal:",
+      syncError
+    );
+  }
+
+  return hasil;
 };
 
 const updateAset = async (id, { nama_barang, kategori }) => {
@@ -565,7 +614,6 @@ const updateAset = async (id, { nama_barang, kategori }) => {
     return null;
   }
 
-  // Validasi nama barang
   const [duplicate] = await db.query(
     `
       SELECT id_barang
@@ -591,11 +639,7 @@ const updateAset = async (id, { nama_barang, kategori }) => {
         kategori = ?
       WHERE id_barang = ?
     `,
-    [
-      nama_barang,
-      kategori,
-      id,
-    ]
+    [nama_barang, kategori, id]
   );
 
   const [updated] = await db.query(
@@ -626,7 +670,6 @@ async function deleteAset({
   try {
     await connection.beginTransaction();
 
-    // 1. Ambil data aset dan kunci baris selama transaksi
     const [asetRows] = await connection.query(
       `SELECT id_barang, kode_barang, nama_barang
        FROM barang
@@ -643,11 +686,11 @@ async function deleteAset({
 
     const aset = asetRows[0];
 
-    // 2. Ambil identitas pengguna yang menghapus
     const [userRows] = await connection.query(
       `SELECT nip, nama
        FROM users
-       WHERE nip = ? AND is_active = 1
+       WHERE nip = ?
+         AND is_active = 1
        LIMIT 1`,
       [nipPenghapus]
     );
@@ -660,7 +703,6 @@ async function deleteAset({
 
     const pengguna = userRows[0];
 
-    // 3. Simpan catatan penghapusan
     await connection.query(
       `INSERT INTO penghapusan_data (
         jenis_data,
@@ -684,8 +726,6 @@ async function deleteAset({
       ]
     );
 
-    // 4. Hapus stok lokasi milik aset
-    // Tidak ada lagi pemeriksaan jumlah harus 0.
     await connection.query(
       `DELETE sl
        FROM stok_lokasi sl
@@ -695,14 +735,12 @@ async function deleteAset({
       [idBarang]
     );
 
-    // 5. Hapus data pengadaan aset
     await connection.query(
       `DELETE FROM pengadaan_barang
        WHERE id_barang = ?`,
       [idBarang]
     );
 
-    // 6. Hapus data master barang
     await connection.query(
       `DELETE FROM barang
        WHERE id_barang = ?`,
@@ -719,7 +757,6 @@ async function deleteAset({
   } catch (error) {
     await connection.rollback();
 
-    // Data masih digunakan oleh tabel lain yang memiliki FK RESTRICT
     if (
       error.code === "ER_ROW_IS_REFERENCED_2" ||
       error.code === "ER_ROW_IS_REFERENCED"
