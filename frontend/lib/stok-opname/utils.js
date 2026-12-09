@@ -291,13 +291,17 @@ export function formatTanggal(
 }
 
 export function formatTanggalWaktu(nilai) {
-  return formatTanggal(nilai, {
+  const hasil = formatTanggal(nilai, {
+    timeZone: "Asia/Jakarta",
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
+
+  return hasil.replace(/(\d{2})\.(\d{2})/, "$1:$2");
 }
 
 export function labelKategoriRuangan(kategori, kategoriLainnya) {

@@ -263,7 +263,220 @@ const createSesiStokOpname = async (idLokasi, nipPengguna) => {
   }
 };
 
+/**
+ * Menyinkronkan stok terbaru ke detail sesi Stok Opname.
+ *
+ * Aturan:
+ * - Hanya sesi draft/berlangsung yang disinkronkan.
+ * - Stok baru dengan jumlah > 0 ditambahkan ke detail sesi.
+ * - Perubahan jumlah/kondisi pada stok yang sudah tercatat
+ *   akan memperbarui snapshot.
+ * - Hasil pemeriksaan hanya direset pada kelompok stok yang berubah.
+ * - Sesi yang sudah selesai tidak pernah diubah.
+ */
+const sinkronkanDetailSesiAktif = async (idOpname) => {
+  const connection = await db.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    // 1. Kunci sesi agar dua permintaan sinkronisasi tidak berjalan bersamaan.
+    const [sesiRows] = await connection.query(
+      `SELECT id_opname, id_lokasi, status
+       FROM stok_opname
+       WHERE id_opname = ?
+       FOR UPDATE`,
+      [idOpname]
+    );
+
+    // Jika sesi tidak ditemukan, biarkan fungsi pengambilan data
+    // menampilkan pesan SESI_NOT_FOUND.
+    if (sesiRows.length === 0) {
+      await connection.commit();
+      return;
+    }
+
+    const sesi = sesiRows[0];
+
+    // Sesi selesai bersifat final dan tidak boleh diubah.
+    if (!['draft', 'berlangsung'].includes(sesi.status)) {
+      await connection.commit();
+      return;
+    }
+
+    const idLokasi = sesi.id_lokasi;
+
+    // 2. Ambil semua baris stok di lokasi tersebut.
+    // Baris dengan jumlah 0 tetap diambil agar perubahan stok lama
+    // dari jumlah positif menjadi 0 juga dapat tercermin pada sesi.
+    const [stokRows] = await connection.query(
+      `SELECT
+          id_stok,
+          id_pengadaan,
+          id_lokasi,
+          jumlah,
+          kondisi,
+          status_penggunaan
+       FROM stok_lokasi
+       WHERE id_lokasi = ?
+       ORDER BY id_stok ASC
+       FOR UPDATE`,
+      [idLokasi]
+    );
+
+    // 3. Ambil detail sesi yang sudah ada.
+    const [detailRows] = await connection.query(
+      `SELECT
+          id_detail,
+          id_stok,
+          jumlah_sistem,
+          kondisi_sistem
+       FROM stok_opname_detail
+       WHERE id_opname = ?
+       FOR UPDATE`,
+      [idOpname]
+    );
+
+    const detailMap = new Map(
+      detailRows.map((detail) => [
+        Number(detail.id_stok),
+        detail
+      ])
+    );
+
+    // Kelompok yang berubah perlu diperiksa ulang.
+    const kelompokBerubah = new Map();
+
+    // 4. Cocokkan stok terbaru dengan snapshot sesi.
+    for (const stok of stokRows) {
+      const idStok = Number(stok.id_stok);
+      const jumlahTerbaru = Number(stok.jumlah);
+      const detailLama = detailMap.get(idStok);
+
+      const groupKey = [
+        Number(stok.id_pengadaan),
+        Number(stok.id_lokasi),
+        stok.status_penggunaan
+      ].join('-');
+
+      // Stok baru hanya dimasukkan jika jumlahnya lebih dari 0.
+      if (!detailLama) {
+        if (jumlahTerbaru <= 0) {
+          continue;
+        }
+
+        await connection.query(
+          `INSERT INTO stok_opname_detail (
+              id_opname,
+              id_stok,
+              jumlah_sistem,
+              kondisi_sistem
+           ) VALUES (?, ?, ?, ?)`,
+          [
+            idOpname,
+            idStok,
+            jumlahTerbaru,
+            stok.kondisi
+          ]
+        );
+
+        kelompokBerubah.set(groupKey, {
+          id_pengadaan: Number(stok.id_pengadaan),
+          id_lokasi: Number(stok.id_lokasi),
+          status_penggunaan: stok.status_penggunaan
+        });
+
+        continue;
+      }
+
+      const jumlahSebelumnya = Number(detailLama.jumlah_sistem);
+      const jumlahBerubah = jumlahSebelumnya !== jumlahTerbaru;
+      const kondisiBerubah = detailLama.kondisi_sistem !== stok.kondisi;
+
+      // Perbarui snapshot hanya jika jumlah atau kondisi berubah.
+      if (jumlahBerubah || kondisiBerubah) {
+        await connection.query(
+          `UPDATE stok_opname_detail
+           SET
+             jumlah_sistem = ?,
+             kondisi_sistem = ?
+           WHERE id_detail = ?`,
+          [
+            jumlahTerbaru,
+            stok.kondisi,
+            detailLama.id_detail
+          ]
+        );
+
+        kelompokBerubah.set(groupKey, {
+          id_pengadaan: Number(stok.id_pengadaan),
+          id_lokasi: Number(stok.id_lokasi),
+          status_penggunaan: stok.status_penggunaan
+        });
+      }
+    }
+
+    // 5. Reset hasil hanya untuk kelompok yang mengalami perubahan.
+    // Kelompok lain yang sudah diperiksa tetap dipertahankan.
+    for (const kelompok of kelompokBerubah.values()) {
+      const [detailKelompok] = await connection.query(
+        `SELECT sod.id_detail
+         FROM stok_opname_detail sod
+         INNER JOIN stok_lokasi sl
+           ON sl.id_stok = sod.id_stok
+         WHERE sod.id_opname = ?
+           AND sl.id_pengadaan = ?
+           AND sl.id_lokasi = ?
+           AND sl.status_penggunaan = ?
+         FOR UPDATE`,
+        [
+          idOpname,
+          kelompok.id_pengadaan,
+          kelompok.id_lokasi,
+          kelompok.status_penggunaan
+        ]
+      );
+
+      const detailIds = detailKelompok.map(
+        (item) => Number(item.id_detail)
+      );
+
+      if (detailIds.length === 0) {
+        continue;
+      }
+
+      // Hasil fisik lama tidak lagi mewakili jumlah sistem terbaru.
+      await connection.query(
+        `DELETE FROM stok_opname_detail_kondisi
+         WHERE id_detail IN (?)`,
+        [detailIds]
+      );
+
+      // Kelompok yang berubah wajib diperiksa ulang.
+      await connection.query(
+        `UPDATE stok_opname_detail
+         SET
+           status_pemeriksaan = 'belum_diperiksa',
+           catatan = NULL,
+           diperiksa_pada = NULL
+         WHERE id_detail IN (?)`,
+        [detailIds]
+      );
+    }
+
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
+
 const getDataKelompokSesi = async (idOpname) => {
+  // Sinkronkan pengadaan/stok terbaru sebelum membaca detail sesi.
+  await sinkronkanDetailSesiAktif(idOpname);
+
   // 1. Ambil informasi sesi
   const [sesiRows] = await db.query(
     `SELECT
@@ -515,8 +728,6 @@ const getBarangSesi = async (idOpname) => {
     barang: hasil.barang
   };
 };
-
-
 
 const saveHasilPemeriksaan = async (
   idDetail,
@@ -847,7 +1058,6 @@ const getRingkasanSesi = async (idOpname) => {
     barang: daftarBarang
   };
 };
-
 
 const confirmSesiStokOpname = async (idOpname) => {
   const connection = await db.getConnection();

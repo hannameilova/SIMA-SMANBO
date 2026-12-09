@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -7,9 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Calendar,
   CheckCircle2,
-  ChevronRight,
-  ClipboardCheck,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -20,17 +18,7 @@ import {
   getRingkasanSesi,
 } from "@/lib/stok-opname/api";
 import { getUser } from "@/lib/auth";
-import {
-  formatAngka,
-  formatTanggalWaktu,
-  labelStatusPenggunaan,
-} from "@/lib/stok-opname/utils";
-
-const LABEL_KONDISI = {
-  baik: "Baik",
-  rusak_ringan: "Rusak Ringan",
-  rusak_berat: "Rusak Berat",
-};
+import { formatAngka, formatTanggalWaktu } from "@/lib/stok-opname/utils";
 
 export default function RingkasanSesiView({ idOpname }) {
   const router = useRouter();
@@ -114,7 +102,7 @@ export default function RingkasanSesiView({ idOpname }) {
 
   // Konfirmasi hanya dapat dilakukan pada sesi yang sedang berlangsung
   const konfirmasi = useCallback(async () => {
-    if (!data || data.sesi?.status !== "berlangsung") return;
+    if (!data || data.sesi?.status !== "berlangsung" || confirming) return;
 
     setConfirming(true);
     setErrorAksi("");
@@ -131,13 +119,16 @@ export default function RingkasanSesiView({ idOpname }) {
     } finally {
       setConfirming(false);
     }
-  }, [data, idOpname]);
+  }, [confirming, data, idOpname]);
 
   if (berhasil) {
     return (
       <div className="min-h-full bg-[#f7f9fc]">
         <div className="mx-auto w-full max-w-[1500px] px-3.5 py-5 sm:px-5 sm:py-6 md:px-6 lg:px-8 lg:py-7">
-          <StokOpnamePageHeader tahapAktif={3} />
+          <StokOpnamePageHeader
+            tahapAktif={3}
+            subjudul="Tinjau seluruh hasil pemeriksaan fisik sebelum mengonfirmasi dan menyelesaikan sesi stok opname."
+          />
 
           <section className="mt-4 rounded-2xl border border-emerald-200 bg-white px-5 py-10 text-center shadow-sm sm:mt-5 sm:px-8 sm:py-12">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
@@ -156,7 +147,7 @@ export default function RingkasanSesiView({ idOpname }) {
             <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
               <Link
                 href="/stok-opname"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition-colors hover:bg-blue-800 sm:text-sm"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white transition-colors hover:bg-blue-700 sm:text-sm"
               >
                 Kembali ke Stok Opname
               </Link>
@@ -174,6 +165,17 @@ export default function RingkasanSesiView({ idOpname }) {
     );
   }
 
+  const selisihTotal = data
+    ? data.ringkasan.total_fisik - data.ringkasan.total_sistem
+    : 0;
+
+  const teksSelisihTotal =
+    selisihTotal > 0
+      ? `+${formatAngka(selisihTotal)}`
+      : selisihTotal < 0
+        ? `-${formatAngka(Math.abs(selisihTotal))}`
+        : "0";
+
   return (
     <div className="min-h-full bg-[#f7f9fc]">
       <div className="mx-auto w-full max-w-[1500px] px-3.5 py-5 sm:px-5 sm:py-6 md:px-6 lg:px-8 lg:py-7">
@@ -186,12 +188,12 @@ export default function RingkasanSesiView({ idOpname }) {
           }
         />
 
-        <div className="mt-4 space-y-3.5 sm:mt-5 sm:space-y-4">
+        <div className="mt-4 space-y-4 sm:mt-5">
           {idValid && loading ? (
-            <div className="space-y-3.5" aria-busy="true">
+            <div className="space-y-4" aria-busy="true">
               <div className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-              <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-              <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+              <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+              <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white" />
             </div>
           ) : pesanError || !data ? (
             <section className="rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center shadow-sm">
@@ -212,7 +214,7 @@ export default function RingkasanSesiView({ idOpname }) {
                   <button
                     type="button"
                     onClick={() => setReloadKey((nilai) => nilai + 1)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white hover:bg-blue-800 sm:text-sm"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700 sm:text-sm"
                   >
                     <RefreshCw className="h-4 w-4" />
                     Coba Lagi
@@ -237,130 +239,205 @@ export default function RingkasanSesiView({ idOpname }) {
             </section>
           ) : (
             <>
-              {/* Informasi sesi */}
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Informasi Ruangan */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-500">Ruangan</p>
-                    <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                    <p className="text-xs font-medium text-slate-500">
+                      Ruangan
+                    </p>
+                    <h2 className="mt-0.5 text-base font-bold text-slate-900 sm:text-lg">
                       {data.sesi.nama_lokasi}
                     </h2>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 sm:text-xs">
-                      Sesi #{data.sesi.id_opname}
-                    </span>
-
-                    {sesiSelesai && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 sm:text-xs">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Selesai
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 sm:text-xs">
-                  <ClipboardCheck className="h-3.5 w-3.5 text-blue-600" />
-                  Mulai {formatTanggalWaktu(data.sesi.tanggal_mulai)} • Auditor{" "}
-                  {pengguna?.nama ?? "—"}
-                </p>
-
-                {sesiSelesai && data.sesi.tanggal_selesai && (
-                  <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
-                    Selesai {formatTanggalWaktu(data.sesi.tanggal_selesai)}
-                  </p>
-                )}
-              </section>
-
-              {/* Ringkasan hasil pemeriksaan */}
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] text-slate-500">
-                      Hasil Pemeriksaan Fisik
-                    </p>
-
-                    <h2 className="text-lg font-extrabold text-slate-900 sm:text-xl">
-                      {formatAngka(data.ringkasan.jumlah_sudah_diperiksa)} dari{" "}
-                      {formatAngka(data.ringkasan.jumlah_data_stok)} Barang
-                      Diperiksa
-                    </h2>
-                  </div>
-
-                  {data.ringkasan.semua_sudah_diperiksa ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
-                      <CheckCircle2 className="h-4 w-4" />
-                      Lengkap
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-700">
-                      <AlertTriangle className="h-4 w-4" />
-                      Belum lengkap
+                  {sesiSelesai && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Selesai
                     </span>
                   )}
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span>
+                      Mulai {formatTanggalWaktu(data.sesi.tanggal_mulai)}
+                    </span>
+                  </span>
+
+                  <span aria-hidden="true" className="text-slate-300">
+                    •
+                  </span>
+
+                  <span>
+                    Auditor:{" "}
+                    <strong className="font-semibold text-slate-700">
+                      {pengguna?.nama ?? "—"}
+                    </strong>
+                  </span>
+
+                  {sesiSelesai && data.sesi.tanggal_selesai && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">
+                        •
+                      </span>
+                      <span>
+                        Selesai {formatTanggalWaktu(data.sesi.tanggal_selesai)}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </section>
+
+              {/* Ringkasan Hasil Pemeriksaan Fisik */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
+                <div>
+                  <p className="text-xs font-medium text-slate-500">
+                    Hasil Pemeriksaan Fisik
+                  </p>
+                  <h2 className="mt-0.5 text-lg font-extrabold text-slate-900 sm:text-xl">
+                    {formatAngka(data.ringkasan.jumlah_sudah_diperiksa)} dari{" "}
+                    {formatAngka(data.ringkasan.jumlah_data_stok)} Barang
+                    Diperiksa
+                  </h2>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
                   <RingkasanAngka
                     label="Sesuai"
                     nilai={data.ringkasan.jumlah_sesuai}
-                    warna="text-emerald-700"
+                    warna="text-emerald-600"
                   />
 
                   <RingkasanAngka
                     label="Terdapat Temuan"
                     nilai={data.ringkasan.jumlah_temuan}
-                    warna="text-orange-700"
+                    warna="text-orange-600"
                   />
 
                   <RingkasanAngka
                     label="Belum Diperiksa"
                     nilai={data.ringkasan.jumlah_belum_diperiksa}
-                    warna="text-slate-600"
+                    warna="text-slate-900"
+                    className="col-span-2 sm:col-span-1"
                   />
                 </div>
 
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-600 sm:text-xs">
-                    Total Sistem: {formatAngka(data.ringkasan.total_sistem)} Unit
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
+                    Total Sistem: {formatAngka(data.ringkasan.total_sistem)}{" "}
+                    Unit
                   </span>
 
-                  <span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700 sm:text-xs">
+                  <span className="rounded-lg border border-blue-400 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-blue-700">
                     Total Fisik: {formatAngka(data.ringkasan.total_fisik)} Unit
                   </span>
 
-                  <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-slate-500 sm:text-xs">
-                    Selisih:{" "}
-                    {formatAngka(
-                      data.ringkasan.total_fisik -
-                        data.ringkasan.total_sistem
-                    )}{" "}
-                    Unit
+                  <span
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                      selisihTotal !== 0
+                        ? "border-amber-400 bg-amber-50 text-amber-800"
+                        : "border-slate-200 bg-slate-50 text-slate-700"
+                    }`}
+                  >
+                    Selisih: {teksSelisihTotal} Unit
                   </span>
                 </div>
 
                 {!sesiSelesai &&
                   !data.ringkasan.semua_sudah_diperiksa && (
-                    <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <p className="mt-3.5 flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                       Masih ada barang yang belum diperiksa. Lengkapi
                       pemeriksaan terlebih dahulu sebelum konfirmasi.
                     </p>
                   )}
               </section>
 
-              {/* Rincian barang */}
-              <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
-                <h2 className="mb-2 px-0.5 text-xs font-bold text-slate-900 sm:text-sm">
+              {/* Tabel Rincian Barang */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
+                <h2 className="text-base font-bold text-slate-900">
                   Rincian Barang ({formatAngka(baris.length)})
                 </h2>
 
-                <div className="space-y-2">
-                  {baris.map((item) => (
-                    <RingkasanBarangItem key={item.key} item={item} />
-                  ))}
+                <div className="mt-3.5 overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full min-w-[820px] border-collapse text-left">
+                    <thead>
+                      <tr className="bg-[#f8fafc] text-xs font-semibold text-slate-500">
+                        <th
+                          rowSpan={2}
+                          className="w-12 border-b border-r border-slate-200 px-3 py-3 text-center align-middle"
+                        >
+                          No
+                        </th>
+                        <th
+                          rowSpan={2}
+                          className="min-w-[220px] border-b border-r border-slate-200 px-4 py-3 align-middle"
+                        >
+                          Nama Barang
+                        </th>
+                        <th
+                          colSpan={2}
+                          className="border-b border-r border-slate-200 px-3 py-2 text-center"
+                        >
+                          Jumlah Unit
+                        </th>
+                        <th
+                          colSpan={3}
+                          className="border-b border-r border-slate-200 px-3 py-2 text-center"
+                        >
+                          Kondisi Aset
+                        </th>
+                        <th
+                          rowSpan={2}
+                          className="min-w-[210px] border-b border-slate-200 px-4 py-3 align-middle"
+                        >
+                          Catatan
+                        </th>
+                      </tr>
+
+                      <tr className="text-xs font-semibold">
+                        <th className="w-24 whitespace-nowrap border-b border-r border-slate-200 bg-[#f8fafc] px-3 py-2 text-center text-slate-500">
+                          Total Unit
+                        </th>
+                        <th className="w-32 whitespace-nowrap border-b border-r border-slate-200 bg-[#f8fafc] px-3 py-2 text-center text-slate-500">
+                          Perubahan
+                        </th>
+                        <th className="w-24 whitespace-nowrap border-b border-r border-slate-200 bg-emerald-50/90 px-3 py-2 text-center text-emerald-700">
+                          Baik
+                        </th>
+                        <th className="w-28 whitespace-nowrap border-b border-r border-slate-200 bg-amber-50/90 px-3 py-2 text-center text-amber-700">
+                          Rusak Ringan
+                        </th>
+                        <th className="w-28 whitespace-nowrap border-b border-r border-slate-200 bg-rose-50/90 px-3 py-2 text-center text-rose-700">
+                          Rusak Berat
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-200 bg-white text-sm">
+                      {baris.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={8}
+                            className="px-4 py-8 text-center text-xs text-slate-500 sm:text-sm"
+                          >
+                            Tidak ada data barang pada sesi stok opname ini.
+                          </td>
+                        </tr>
+                      ) : (
+                        baris.map((item, index) => (
+                          <RingkasanBarangRow
+                            key={item.key}
+                            nomor={index + 1}
+                            item={item}
+                          />
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </section>
 
@@ -368,7 +445,7 @@ export default function RingkasanSesiView({ idOpname }) {
               {errorAksi && sesiBerlangsung && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[11px] text-red-700 sm:text-xs"
+                  className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-700"
                 >
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <p className="break-words">{errorAksi}</p>
@@ -377,51 +454,53 @@ export default function RingkasanSesiView({ idOpname }) {
 
               {/* Mode lihat hasil untuk sesi yang sudah selesai */}
               {sesiSelesai && (
-              <div className="sticky bottom-0 z-30 mt-2 pb-4 pt-2">
-                <section className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-white/95 p-4 shadow-[0_-8px_30px_rgba(15,23,42,0.10)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:p-5">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                <div className="sticky bottom-0 z-30 mt-2 pb-4 pt-2">
+                  <section className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-white/95 p-4 shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
 
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-800">
-                        Sesi Stok Opname Telah Selesai
-                      </p>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-800">
+                          Sesi Stok Opname Telah Selesai
+                        </p>
 
-                      <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
-                        Hasil pemeriksaan ditampilkan dalam mode lihat saja.
-                        Data sesi ini tidak dapat diubah atau dikonfirmasi ulang.
-                      </p>
+                        <p className="mt-0.5 text-xs leading-5 text-slate-500">
+                          Hasil pemeriksaan ditampilkan dalam mode lihat saja.
+                          Data sesi ini tidak dapat diubah atau dikonfirmasi
+                          ulang.
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  <Link
-                    href="/stok-opname"
-                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 sm:text-sm"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    Kembali ke Stok Opname
-                  </Link>
-                </section>
-              </div>
+                    <Link
+                      href="/stok-opname"
+                      className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:text-sm"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      Kembali ke Stok Opname
+                    </Link>
+                  </section>
+                </div>
               )}
 
-              {/* Sticky bar hanya untuk sesi yang sedang berlangsung */}
+              {/* Footer Kembali dan Konfirmasi untuk sesi berlangsung */}
               {sesiBerlangsung && (
                 <div className="sticky bottom-0 z-30 mt-2 pb-4 pt-2">
-                  <div className="rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-[0_-8px_30px_rgba(15,23,42,0.10)] backdrop-blur sm:p-4">
-                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="hidden text-[11px] text-slate-500 sm:block">
-                        Konfirmasi akan memperbarui stok ruangan secara permanen.
+                  <div className="rounded-2xl border border-slate-200 bg-white/95 px-4 py-3.5 shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur sm:px-6">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-slate-500 sm:text-sm">
+                        Konfirmasi akan memperbarui stok ruangan secara
+                        permanen.
                       </p>
 
-                      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:justify-end">
+                      <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:justify-end">
                         <button
                           type="button"
                           onClick={() =>
                             router.push(`/stok-opname/${idOpname}`)
                           }
                           disabled={confirming}
-                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60 sm:px-4 sm:text-sm"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                         >
                           <ArrowLeft className="h-4 w-4" />
                           Kembali
@@ -434,12 +513,12 @@ export default function RingkasanSesiView({ idOpname }) {
                             confirming ||
                             !data.ringkasan.semua_sudah_diperiksa
                           }
-                          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:text-sm"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
                         >
                           {confirming ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
                           ) : (
-                            <ShieldCheck className="h-4 w-4" />
+                            <CheckCircle2 className="h-4 w-4" />
                           )}
 
                           {confirming ? "Mengonfirmasi..." : "Konfirmasi"}
@@ -452,7 +531,7 @@ export default function RingkasanSesiView({ idOpname }) {
 
               {/* Status lain selain berlangsung dan selesai */}
               {!sesiBerlangsung && !sesiSelesai && (
-                <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <p className="text-xs text-slate-600 sm:text-sm">
                     Sesi ini tidak sedang berlangsung sehingga tidak dapat
                     dikonfirmasi.
@@ -460,7 +539,7 @@ export default function RingkasanSesiView({ idOpname }) {
 
                   <Link
                     href="/stok-opname"
-                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                   >
                     <ArrowLeft className="h-4 w-4" />
                     Kembali ke Stok Opname
@@ -475,20 +554,19 @@ export default function RingkasanSesiView({ idOpname }) {
   );
 }
 
-function RingkasanAngka({ label, nilai, warna }) {
+function RingkasanAngka({ label, nilai, warna, className = "" }) {
   return (
-    <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-      <p className={`text-base font-extrabold sm:text-lg ${warna}`}>
+    <div
+      className={`rounded-xl border border-slate-200/80 bg-[#f8fafc] px-4 py-3.5 ${className}`}
+    >
+      <p className={`text-2xl font-extrabold leading-none ${warna}`}>
         {formatAngka(nilai)}
       </p>
 
-      <p className="text-[10px] font-medium text-slate-500 sm:text-[11px]">
-        {label}
-      </p>
+      <p className="mt-1.5 text-xs font-medium text-slate-500">{label}</p>
     </div>
   );
 }
-
 
 function formatKategoriBarang(kategori) {
   const kategoriNormal = String(kategori || "")
@@ -510,53 +588,26 @@ function formatKategoriBarang(kategori) {
     .join(" ");
 }
 
-function buatInfoPerubahan(kondisi) {
-  return Object.entries(LABEL_KONDISI)
-    .map(([key, label]) => {
-      const dataKondisi = kondisi?.[key];
+function adaPerubahanKondisi(kondisi) {
+  if (!kondisi) return false;
 
-      if (
-        !dataKondisi ||
-        dataKondisi.sesudah === null ||
-        dataKondisi.sesudah === undefined
-      ) {
-        return null;
-      }
-
-      const sebelum = Number(dataKondisi.sebelum ?? 0);
-      const sesudah = Number(dataKondisi.sesudah ?? 0);
-      const selisih = sesudah - sebelum;
-
-      if (selisih === 0) return null;
-
-      // Perubahan baik yang berkurang atau barang rusak yang bertambah
-      // dianggap sebagai perubahan yang perlu diperhatikan.
-      const perluPerhatian =
-        key === "baik" ? selisih < 0 : selisih > 0;
-
-      return {
-        key,
-        label,
-        sebelum,
-        sesudah,
-        selisih,
-        perluPerhatian,
-      };
-    })
-    .filter(Boolean);
+  return ["baik", "rusak_ringan", "rusak_berat"].some((key) => {
+    const item = kondisi[key];
+    if (!item || item.sesudah === null || item.sesudah === undefined) {
+      return false;
+    }
+    return Number(item.sesudah ?? 0) !== Number(item.sebelum ?? 0);
+  });
 }
 
-function RingkasanBarangItem({ item }) {
+function RingkasanBarangRow({ nomor, item }) {
   const { barang, pengadaan } = item;
 
-  const perubahan = buatInfoPerubahan(pengadaan.kondisi);
-
-  const belumDiperiksa =
-    pengadaan.status_pemeriksaan === "belum_diperiksa";
-
+  const belumDiperiksa = pengadaan.status_pemeriksaan === "belum_diperiksa";
   const adaPerubahan =
-    perubahan.length > 0 ||
-    pengadaan.status_pemeriksaan === "ada_temuan";
+    pengadaan.status_pemeriksaan === "ada_temuan" ||
+    adaPerubahanKondisi(pengadaan.kondisi) ||
+    (pengadaan.selisih_jumlah !== null && pengadaan.selisih_jumlah !== 0);
 
   const statusLabel = belumDiperiksa
     ? "Belum Diperiksa"
@@ -564,223 +615,155 @@ function RingkasanBarangItem({ item }) {
       ? "Ada Perubahan"
       : "Sesuai";
 
-  const statusGaya = belumDiperiksa
-    ? "border-l-slate-300"
+  const statusBadgeClass = belumDiperiksa
+    ? "border border-slate-200 bg-slate-100 text-slate-600"
     : adaPerubahan
-      ? "border-l-amber-500"
-      : "border-l-emerald-500";
-
-  const badgeGaya = belumDiperiksa
-    ? "bg-slate-100 text-slate-600"
-    : adaPerubahan
-      ? "bg-amber-50 text-amber-700"
-      : "bg-emerald-50 text-emerald-700";
+      ? "border border-amber-200/80 bg-amber-50 text-amber-800"
+      : "border border-emerald-200/80 bg-emerald-50 text-emerald-700";
 
   const kategoriLabel = formatKategoriBarang(barang.kategori);
 
   return (
-    <article
-      className={`rounded-xl border border-slate-200 border-l-4 bg-white p-4 sm:p-5 ${statusGaya}`}
-    >
-      {/* Informasi utama barang */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="break-words text-base font-bold text-slate-900 sm:text-lg">
+    <tr className="transition-colors hover:bg-slate-50/50">
+      <td className="border-r border-slate-200 px-3 py-3.5 text-center text-xs font-medium text-slate-500">
+        {nomor}
+      </td>
+
+      <td className="border-r border-slate-200 px-4 py-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-900">
             {barang.nama_barang}
-          </h3>
-
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-              {kategoriLabel}
-            </span>
-
-            <span className="text-xs text-slate-500">
-              Tahun Pengadaan:{" "}
-              <strong className="font-semibold text-slate-700">
-                {pengadaan.tahun_pengadaan}
-              </strong>
-            </span>
-
-            <span className="text-xs text-slate-500">
-              Status Aset:{" "}
-              <strong className="font-semibold text-slate-700">
-                {labelStatusPenggunaan(pengadaan.status_penggunaan)}
-              </strong>
-            </span>
-          </div>
+          </span>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass}`}
+          >
+            {statusLabel}
+          </span>
         </div>
 
-        <span
-          className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${badgeGaya}`}
-        >
-          {statusLabel}
-        </span>
-      </div>
+        <p className="mt-1 text-xs text-slate-500">
+          {kategoriLabel} • Pengadaan {pengadaan.tahun_pengadaan}
+        </p>
+      </td>
 
-      {/* Perbandingan jumlah sistem dan fisik */}
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-slate-50 p-3">
-          <p className="text-xs font-medium text-slate-500">
-            Jumlah Sistem
-          </p>
+      <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3.5 text-center text-xs font-bold text-slate-900 sm:text-sm">
+        {pengadaan.jumlah_sesudah === null
+          ? "—"
+          : `${formatAngka(pengadaan.jumlah_sesudah)} Unit`}
+      </td>
 
-          <p className="mt-1 text-xl font-extrabold text-slate-800 sm:text-2xl">
-            {formatAngka(pengadaan.jumlah_sebelum)}
-            <span className="ml-1 text-xs font-medium text-slate-500">
-              Unit
-            </span>
-          </p>
-        </div>
+      <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3.5 text-center">
+        <PerubahanUnitBadge
+          belumDiperiksa={belumDiperiksa}
+          selisih={pengadaan.selisih_jumlah}
+        />
+      </td>
 
-        <div className="rounded-xl bg-blue-50 p-3">
-          <p className="text-xs font-medium text-blue-700">
-            Jumlah Fisik
-          </p>
+      <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3.5 text-center">
+        <KondisiBadge
+          belumDiperiksa={belumDiperiksa}
+          kondisi={pengadaan.kondisi?.baik}
+          jenis="baik"
+        />
+      </td>
 
-          <p className="mt-1 text-xl font-extrabold text-blue-700 sm:text-2xl">
-            {pengadaan.jumlah_sesudah === null
-              ? "—"
-              : formatAngka(pengadaan.jumlah_sesudah)}
+      <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3.5 text-center">
+        <KondisiBadge
+          belumDiperiksa={belumDiperiksa}
+          kondisi={pengadaan.kondisi?.rusak_ringan}
+          jenis="rusak_ringan"
+        />
+      </td>
 
-            {pengadaan.jumlah_sesudah !== null && (
-              <span className="ml-1 text-xs font-medium text-blue-600">
-                Unit
-              </span>
-            )}
-          </p>
-        </div>
-      </div>
+      <td className="whitespace-nowrap border-r border-slate-200 px-3 py-3.5 text-center">
+        <KondisiBadge
+          belumDiperiksa={belumDiperiksa}
+          kondisi={pengadaan.kondisi?.rusak_berat}
+          jenis="rusak_berat"
+        />
+      </td>
 
-      {/* Perubahan kondisi */}
-      <div className="mt-4 border-t border-slate-100 pt-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-bold text-slate-800">
-            Perubahan Hasil Opname
-          </h4>
-
-          {perubahan.length > 0 && (
-            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-              {perubahan.length} Kondisi Berubah
-            </span>
-          )}
-        </div>
-
-        {perubahan.length > 0 ? (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {perubahan.map((itemPerubahan) => {
-              const gayaPerubahan = itemPerubahan.perluPerhatian
-                ? {
-                    wrapper:
-                      "border-rose-200 bg-rose-50/70",
-                    label: "text-rose-700",
-                    angka: "text-rose-700",
-                    badge:
-                      "bg-rose-100 text-rose-700",
-                  }
-                : {
-                    wrapper:
-                      "border-emerald-200 bg-emerald-50/70",
-                    label: "text-emerald-700",
-                    angka: "text-emerald-700",
-                    badge:
-                      "bg-emerald-100 text-emerald-700",
-                  };
-
-              return (
-                <div
-                  key={itemPerubahan.key}
-                  className={`rounded-xl border p-3 ${gayaPerubahan.wrapper}`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p
-                      className={`text-sm font-bold ${gayaPerubahan.label}`}
-                    >
-                      {itemPerubahan.label}
-                    </p>
-
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${gayaPerubahan.badge}`}
-                    >
-                      {itemPerubahan.selisih > 0
-                        ? `Bertambah ${formatAngka(itemPerubahan.selisih)}`
-                        : `Berkurang ${formatAngka(Math.abs(itemPerubahan.selisih))}`}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex items-center gap-3">
-                    <div>
-                      <p className="text-[10px] font-medium text-slate-500">
-                        Sebelum
-                      </p>
-                      <p className="text-xl font-bold text-slate-600 sm:text-2xl">
-                        {formatAngka(itemPerubahan.sebelum)}
-                      </p>
-                    </div>
-
-                    <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />
-
-                    <div>
-                      <p className="text-[10px] font-medium text-slate-500">
-                        Sesudah
-                      </p>
-                      <p
-                        className={`text-xl font-extrabold sm:text-2xl ${gayaPerubahan.angka}`}
-                      >
-                        {formatAngka(itemPerubahan.sesudah)}
-                      </p>
-                    </div>
-
-                    <span className="ml-auto text-[10px] text-slate-500">
-                      Unit
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : belumDiperiksa ? (
-          <p className="rounded-lg bg-slate-50 px-3 py-3 text-xs text-slate-500">
-            Hasil pemeriksaan fisik belum tersedia.
+      <td className="px-4 py-3.5 align-middle">
+        {pengadaan.catatan?.trim() ? (
+          <p className="whitespace-normal break-words text-xs leading-5 text-slate-600">
+            {pengadaan.catatan.trim()}
           </p>
         ) : (
-          <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-3 text-xs font-medium text-emerald-700">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Tidak ada perubahan kondisi. Hasil fisik sesuai dengan data sistem.
-          </p>
+          <span className="text-xs text-slate-400">-</span>
         )}
+      </td>
+    </tr>
+  );
+}
 
-        {/* Selisih jumlah keseluruhan */}
-        {pengadaan.selisih_jumlah !== null && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-500">
-              Selisih jumlah keseluruhan:
-            </span>
+function PerubahanUnitBadge({ belumDiperiksa, selisih }) {
+  if (belumDiperiksa || selisih === null || selisih === undefined) {
+    return <span className="text-xs text-slate-400">—</span>;
+  }
 
-            <strong
-              className={
-                pengadaan.selisih_jumlah === 0
-                  ? "text-emerald-700"
-                  : "text-rose-700"
-              }
-            >
-              {pengadaan.selisih_jumlah > 0 ? "+" : ""}
-              {formatAngka(pengadaan.selisih_jumlah)} Unit
-            </strong>
-          </div>
-        )}
-      </div>
+  if (selisih === 0) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+        0 Unit (Tetap)
+      </span>
+    );
+  }
 
-      {/* Catatan pemeriksaan */}
-      {pengadaan.catatan && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs font-bold text-slate-700">
-            Catatan Pemeriksaan
-          </p>
-          <p className="mt-1 break-words text-xs leading-5 text-slate-600">
-            {pengadaan.catatan}
-          </p>
-        </div>
-      )}
-    </article>
+  const label =
+    selisih > 0
+      ? `+${formatAngka(selisih)} Unit`
+      : `-${formatAngka(Math.abs(selisih))} Unit`;
+
+  return (
+    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+      {label}
+    </span>
+  );
+}
+
+function KondisiBadge({ belumDiperiksa, kondisi, jenis }) {
+  if (
+    belumDiperiksa ||
+    !kondisi ||
+    kondisi.sesudah === null ||
+    kondisi.sesudah === undefined
+  ) {
+    return <span className="text-xs text-slate-400">—</span>;
+  }
+
+  const sebelum = Number(kondisi.sebelum ?? 0);
+  const sesudah = Number(kondisi.sesudah ?? 0);
+  const selisih =
+    kondisi.selisih !== null && kondisi.selisih !== undefined
+      ? Number(kondisi.selisih)
+      : sesudah - sebelum;
+
+  const teksSelisih =
+    selisih > 0
+      ? `+${formatAngka(selisih)}`
+      : selisih < 0
+        ? `-${formatAngka(Math.abs(selisih))}`
+        : "0";
+
+  const teks = `${formatAngka(sesudah)} (${teksSelisih})`;
+
+  if (sesudah === 0 && selisih === 0) {
+    return (
+      <span className="text-xs font-medium text-slate-600">{teks}</span>
+    );
+  }
+
+  const kelasJenis = {
+    baik: "border-emerald-200/80 bg-emerald-50 text-emerald-700",
+    rusak_ringan: "border-amber-200/80 bg-amber-50 text-amber-700",
+    rusak_berat: "border-rose-200/80 bg-rose-50 text-rose-700",
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${kelasJenis[jenis] ?? "border-slate-200 bg-slate-50 text-slate-700"}`}
+    >
+      {teks}
+    </span>
   );
 }
