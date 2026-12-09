@@ -41,6 +41,34 @@ const NAMA =
 const PERAN =
   "CAST(%s AS CHAR(50) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
 
+// Terjemahan nilai enum dan status database.
+const TERJEMAHAN_NILAI = {
+  draft: "Draf",
+  berlangsung: "Sedang berlangsung",
+  selesai: "Selesai",
+  aktif: "Aktif",
+  nonaktif: "Tidak aktif",
+  dipinjam: "Sedang dipinjam",
+  dikembalikan: "Sudah dikembalikan",
+  baik: "Baik",
+  rusak_ringan: "Rusak ringan",
+  rusak_berat: "Rusak berat",
+  habis_pakai: "Habis pakai",
+  tidak_habis_pakai: "Tidak habis pakai",
+  guru: "Guru",
+  "osis/mpk": "OSIS/MPK",
+  lainnya: "Lainnya",
+  sesuai: "Sesuai",
+  tidak_sesuai: "Tidak sesuai",
+  layak: "Layak pakai",
+  tidak_layak: "Tidak layak pakai",
+  dipindah_ke_gudang: "Dipindah ke gudang",
+  penghapusan_data: "Penghapusan data",
+};
+
+/**
+ * Query daftar aktivitas.
+ */
 const CABANG = {
   perubahan_data: `
     SELECT
@@ -57,7 +85,6 @@ const CABANG = {
         h.nama_data,
         h.alasan,
         h.keterangan,
-        h.nip_penghapus,
         h.nama_penghapus,
         u.nama,
         u.role
@@ -183,17 +210,18 @@ const CABANG = {
   `,
 };
 
+/**
+ * Query detail aktivitas.
+ * ID relasi diganti dengan nama/keterangan yang lebih mudah dipahami.
+ */
 const DETAIL_SQL = {
   perubahan_data: `
     SELECT
-      id_penghapusan,
       jenis_data,
-      id_data_asal,
       kode_data,
       nama_data,
       alasan,
       keterangan,
-      nip_penghapus,
       nama_penghapus,
       waktu_penghapusan
     FROM penghapusan_data
@@ -203,74 +231,103 @@ const DETAIL_SQL = {
 
   stok_opname: `
     SELECT
-      id_opname,
-      id_lokasi,
-      id_user,
-      tanggal_mulai,
-      tanggal_selesai,
-      status,
-      created_at,
-      updated_at
-    FROM stok_opname
-    WHERE id_opname = ?
+      l.nama_lokasi,
+      u.nama AS nama_petugas,
+      so.tanggal_mulai,
+      so.tanggal_selesai,
+      so.status,
+      so.created_at,
+      so.updated_at
+    FROM stok_opname so
+    LEFT JOIN users u
+      ON u.id = so.id_user
+    LEFT JOIN lokasi l
+      ON l.id = so.id_lokasi
+    WHERE so.id_opname = ?
     LIMIT 1
   `,
 
   perpindahan_aset: `
     SELECT
-      id_perpindahan,
-      nomor_mutasi,
-      id_barang,
-      tanggal_perpindahan,
-      id_lokasi_asal,
-      id_lokasi_tujuan,
-      jumlah_dipindahkan,
-      jumlah_asal_sebelum,
-      jumlah_asal_sesudah,
-      jumlah_tujuan_sebelum,
-      jumlah_tujuan_sesudah,
-      alasan,
-      keterangan,
-      tandai_tidak_layak,
-      id_user,
-      created_at
-    FROM perpindahan_aset
-    WHERE id_perpindahan = ?
+      p.nomor_mutasi,
+      b.kode_barang,
+      b.nama_barang,
+      p.tanggal_perpindahan,
+      la.nama_lokasi AS lokasi_asal,
+      lt.nama_lokasi AS lokasi_tujuan,
+      p.jumlah_dipindahkan,
+      p.jumlah_asal_sebelum,
+      p.jumlah_asal_sesudah,
+      p.jumlah_tujuan_sebelum,
+      p.jumlah_tujuan_sesudah,
+      p.alasan,
+      p.keterangan,
+      p.tandai_tidak_layak,
+      u.nama AS nama_petugas,
+      p.created_at
+    FROM perpindahan_aset p
+    LEFT JOIN barang b
+      ON b.id_barang = p.id_barang
+    LEFT JOIN lokasi la
+      ON la.id = p.id_lokasi_asal
+    LEFT JOIN lokasi lt
+      ON lt.id = p.id_lokasi_tujuan
+    LEFT JOIN users u
+      ON u.id = p.id_user
+    WHERE p.id_perpindahan = ?
     LIMIT 1
   `,
 
   peminjaman: `
     SELECT
-      id_peminjaman,
-      kode_transaksi,
-      id_barang,
-      id_user,
-      id_lokasi_pakai,
-      nama_peminjam,
-      kategori_peminjam,
-      kategori_peminjam_lainnya,
-      nomor_surat,
-      keperluan,
-      jumlah_pinjam,
-      tanggal_pinjam,
-      batas_pengembalian,
-      status,
-      created_at,
-      updated_at
-    FROM peminjaman
-    WHERE id_peminjaman = ?
+      p.kode_transaksi,
+      b.kode_barang,
+      b.nama_barang,
+      u.nama AS nama_petugas,
+      l.nama_lokasi AS lokasi_penggunaan,
+      p.nama_peminjam,
+      p.kategori_peminjam,
+      p.kategori_peminjam_lainnya,
+      p.nomor_surat,
+      p.keperluan,
+      p.jumlah_pinjam,
+      p.tanggal_pinjam,
+      p.batas_pengembalian,
+      p.status,
+      p.created_at,
+      p.updated_at
+    FROM peminjaman p
+    LEFT JOIN barang b
+      ON b.id_barang = p.id_barang
+    LEFT JOIN users u
+      ON u.id = p.id_user
+    LEFT JOIN lokasi l
+      ON l.id = p.id_lokasi_pakai
+    WHERE p.id_peminjaman = ?
     LIMIT 1
   `,
 
   pengembalian: `
     SELECT
-      id_pengembalian,
-      id_peminjaman,
-      id_user,
-      tanggal_pengembalian,
-      created_at
-    FROM pengembalian
-    WHERE id_pengembalian = ?
+      p.kode_transaksi,
+      p.nama_peminjam,
+      p.keperluan,
+      b.kode_barang,
+      b.nama_barang,
+      l.nama_lokasi AS lokasi_penggunaan,
+      u.nama AS nama_petugas,
+      pg.tanggal_pengembalian,
+      pg.created_at
+    FROM pengembalian pg
+    LEFT JOIN peminjaman p
+      ON p.id_peminjaman = pg.id_peminjaman
+    LEFT JOIN barang b
+      ON b.id_barang = p.id_barang
+    LEFT JOIN lokasi l
+      ON l.id = p.id_lokasi_pakai
+    LEFT JOIN users u
+      ON u.id = pg.id_user
+    WHERE pg.id_pengembalian = ?
     LIMIT 1
   `,
 };
@@ -453,10 +510,7 @@ function keBilanganAman(nilai) {
   }
 
   if (typeof nilai === "string" && /^\d+$/.test(nilai)) {
-    if (nilai.length > 15) {
-      return null;
-    }
-
+    if (nilai.length > 15) return null;
     nilai = Number(nilai);
   }
 
@@ -546,9 +600,7 @@ function bacaJenis(jenis) {
     bagian.forEach((nilai) => {
       const id = typeof nilai === "string" ? nilai.trim() : "";
 
-      if (!id) {
-        return;
-      }
+      if (!id) return;
 
       if (!JENIS.includes(id)) {
         throw buatError("Jenis aktivitas tidak valid.", 400);
@@ -756,12 +808,12 @@ function petakanItem(baris) {
     );
   }
 
+  // ID sumber hanya diperlukan aplikasi untuk membuka detail.
   return {
     id: `${baris.jenis}:${idSumber}`,
     jenis: baris.jenis,
     id_sumber: idSumber,
     waktu: formatWaktu(baris.waktu),
-    id_user: idUser,
     nama: baris.nama ?? null,
     role: baris.role ?? null,
   };
@@ -836,39 +888,33 @@ function parseIdAktivitas(id) {
 }
 
 async function ambilBarisSumber(jenis, idSumber) {
-  const [rows] = await db.query(DETAIL_SQL[jenis], [idSumber]);
+  const [rows] = await db.query(
+    DETAIL_SQL[jenis],
+    [idSumber]
+  );
+
   const baris = rows[0] || null;
 
-  if (!baris) {
-    return null;
-  }
+  if (!baris) return null;
 
-  // Detail stok opname beserta barang dan hasil pemeriksaannya.
+  // Detail stok opname beserta nama barang dan hasil pemeriksaan.
   if (jenis === "stok_opname") {
     const [items] = await db.query(
       `
         SELECT
-          sod.id_detail,
-          sod.id_stok,
+          b.kode_barang,
+          b.nama_barang,
+          b.kategori,
+          pb.tahun_pengadaan,
+          l.nama_lokasi,
           sod.jumlah_sistem,
           sod.kondisi_sistem,
           sod.status_pemeriksaan,
           sod.catatan,
           sod.diperiksa_pada,
-
           sl.jumlah AS jumlah_stok_saat_ini,
           sl.kondisi AS kondisi_stok,
           sl.status_penggunaan,
-
-          pb.id_pengadaan,
-          pb.tahun_pengadaan,
-
-          b.id_barang,
-          b.kode_barang,
-          b.nama_barang,
-          b.kategori,
-
-          l.nama_lokasi,
 
           (
             SELECT JSON_ARRAYAGG(
@@ -882,14 +928,19 @@ async function ambilBarisSumber(jenis, idSumber) {
           ) AS hasil_kondisi
 
         FROM stok_opname_detail sod
+
         LEFT JOIN stok_lokasi sl
           ON sl.id_stok = sod.id_stok
+
         LEFT JOIN pengadaan_barang pb
           ON pb.id_pengadaan = sl.id_pengadaan
+
         LEFT JOIN barang b
           ON b.id_barang = pb.id_barang
+
         LEFT JOIN lokasi l
           ON l.id = sl.id_lokasi
+
         WHERE sod.id_opname = ?
         ORDER BY sod.id_detail ASC
       `,
@@ -918,7 +969,7 @@ async function ambilBarisSumber(jenis, idSumber) {
 }
 
 /**
- * Daftar aktivitas, terbaru lebih dulu.
+ * Mengambil daftar aktivitas, terbaru lebih dulu.
  * Filter daftar dan COUNT memakai sqlFrom yang sama.
  */
 async function getRiwayatAktivitas(params = {}) {
