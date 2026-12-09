@@ -8,7 +8,7 @@ export function getMediaUrl(path) {
     return null;
   }
 
-  if (/^https?:\/\//i.test(path) || path.startsWith("blob:")) {
+  if (/^https?:\/\//i.test(path) || path.startsWith("blob:") || path.startsWith("data:")) {
     return path;
   }
 

@@ -67,8 +67,7 @@ const updateProfile = async (req, res) => {
 
 const updateProfilePhoto = async (req, res) => {
   try {
-    const filename = req.file?.filename;
-    const user = await authService.updateProfilePhoto(req.user.id, filename);
+    const user = await authService.updateProfilePhoto(req.user.id, req.file);
 
     return res.status(200).json({
       message: "Foto profil berhasil diperbarui.",
@@ -100,6 +99,27 @@ const deleteProfilePhoto = async (req, res) => {
   }
 };
 
+const getAvatar = async (req, res) => {
+  try {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(404).end();
+    }
+
+    const avatar = await authService.getAvatarByUserId(userId);
+    if (!avatar) {
+      return res.status(404).end();
+    }
+
+    res.setHeader("Content-Type", avatar.mimeType);
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    return res.status(200).send(avatar.buffer);
+  } catch (error) {
+    console.error("Get avatar error:", error.message);
+    return res.status(500).end();
+  }
+};
+
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword, confirmPassword } = req.body || {};
@@ -127,5 +147,6 @@ module.exports = {
   updateProfile,
   updateProfilePhoto,
   deleteProfilePhoto,
+  getAvatar,
   changePassword,
 };

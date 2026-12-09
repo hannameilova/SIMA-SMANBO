@@ -1,9 +1,39 @@
-const fs = require("fs");
-const path = require("path");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const db = require("../config/database");
-const { PROFILE_UPLOAD_DIR } = require("../middlewares/upload.middleware");
+
+let schemaReadyPromise = null;
+
+function ensureFotoProfilColumn() {
+  if (schemaReadyPromise) {
+    return schemaReadyPromise;
+  }
+
+  schemaReadyPromise = (async () => {
+    try {
+      const [cols] = await db.query(
+        "SHOW COLUMNS FROM users LIKE 'foto_profil'"
+      );
+
+      if (cols.length === 0) {
+        await db.query(
+          "ALTER TABLE users ADD COLUMN foto_profil MEDIUMTEXT NULL DEFAULT NULL AFTER role"
+        );
+      } else if (
+        String(cols[0].Type || "").toLowerCase().startsWith("varchar")
+      ) {
+        await db.query(
+          "ALTER TABLE users MODIFY COLUMN foto_profil MEDIUMTEXT NULL DEFAULT NULL"
+        );
+      }
+    } catch (error) {
+      schemaReadyPromise = null;
+      console.error("Gagal memastikan kolom foto_profil:", error.message);
+    }
+  })();
+
+  return schemaReadyPromise;
+}
 
 function createHttpError(message, statusCode) {
   const error = new Error(message);
@@ -12,12 +42,25 @@ function createHttpError(message, statusCode) {
 }
 
 function formatUserResponse(user) {
+  let fotoProfil = null;
+
+  if (user.foto_profil) {
+    if (String(user.foto_profil).startsWith("data:image/")) {
+      const version = user.updated_at
+        ? new Date(user.updated_at).getTime()
+        : Date.now();
+      fotoProfil = `/auth/avatar/${user.id}?v=${version}`;
+    } else {
+      fotoProfil = user.foto_profil;
+    }
+  }
+
   return {
     id: user.id,
     nip: user.nip,
     nama: user.nama,
     role: user.role,
-    foto_profil: user.foto_profil || null,
+    foto_profil: fotoProfil,
   };
 }
 
@@ -35,28 +78,9 @@ function signUserToken(user) {
   );
 }
 
-function removeLocalProfilePhoto(photoUrl) {
-  if (!photoUrl || typeof photoUrl !== "string") {
-    return;
-  }
-
-  if (!photoUrl.startsWith("/uploads/profile/")) {
-    return;
-  }
-
-  const filename = path.basename(photoUrl);
-  const fullPath = path.join(PROFILE_UPLOAD_DIR, filename);
-
-  if (fs.existsSync(fullPath)) {
-    try {
-      fs.unlinkSync(fullPath);
-    } catch (err) {
-      console.error("Gagal menghapus file foto lama:", err.message);
-    }
-  }
-}
-
 const login = async (nip, password) => {
+  await ensureFotoProfilColumn();
+
   const [users] = await db.query(
     "SELECT * FROM users WHERE nip = ? AND is_active = 1",
     [nip]
@@ -83,8 +107,10 @@ const login = async (nip, password) => {
 };
 
 const getMe = async (userId) => {
+  await ensureFotoProfilColumn();
+
   const [users] = await db.query(
-    "SELECT id, nip, nama, role, foto_profil FROM users WHERE id = ? AND is_active = 1",
+    "SELECT id, nip, nama, role, foto_profil, updated_at FROM users WHERE id = ? AND is_active = 1",
     [userId]
   );
 
@@ -96,6 +122,8 @@ const getMe = async (userId) => {
 };
 
 const updateProfile = async (userId, { nama, nip }) => {
+  await ensureFotoProfilColumn();
+
   const trimmedNama = String(nama ?? "").trim();
   const trimmedNip = String(nip ?? "").trim();
 
@@ -146,56 +174,66 @@ const updateProfile = async (userId, { nama, nip }) => {
   return { token, user };
 };
 
-const updateProfilePhoto = async (userId, filename) => {
-  if (!filename) {
+const updateProfilePhoto = async (userId, file) => {
+  await ensureFotoProfilColumn();
+
+  if (!file || !file.buffer) {
     throw createHttpError("File foto wajib dipilih.", 400);
   }
 
-  const newPhotoUrl = `/uploads/profile/${filename}`;
+  const rawMime = String(file.mimetype || "image/jpeg").toLowerCase();
+  const mimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+  const dataUri = `data:${mimeType};base64,${file.buffer.toString("base64")}`;
 
-  const [users] = await db.query(
-    "SELECT id, foto_profil FROM users WHERE id = ? AND is_active = 1",
-    [userId]
+  const [result] = await db.query(
+    "UPDATE users SET foto_profil = ? WHERE id = ? AND is_active = 1",
+    [dataUri, userId]
   );
 
-  if (users.length === 0) {
-    removeLocalProfilePhoto(newPhotoUrl);
+  if (result.affectedRows === 0) {
     throw createHttpError("Pengguna tidak ditemukan.", 404);
-  }
-
-  const oldPhotoUrl = users[0].foto_profil;
-
-  await db.query("UPDATE users SET foto_profil = ? WHERE id = ?", [
-    newPhotoUrl,
-    userId,
-  ]);
-
-  if (oldPhotoUrl && oldPhotoUrl !== newPhotoUrl) {
-    removeLocalProfilePhoto(oldPhotoUrl);
   }
 
   return getMe(userId);
 };
 
 const deleteProfilePhoto = async (userId) => {
-  const [users] = await db.query(
-    "SELECT id, foto_profil FROM users WHERE id = ? AND is_active = 1",
+  await ensureFotoProfilColumn();
+
+  const [result] = await db.query(
+    "UPDATE users SET foto_profil = NULL WHERE id = ? AND is_active = 1",
     [userId]
   );
 
-  if (users.length === 0) {
+  if (result.affectedRows === 0) {
     throw createHttpError("Pengguna tidak ditemukan.", 404);
   }
 
-  const oldPhotoUrl = users[0].foto_profil;
+  return getMe(userId);
+};
 
-  await db.query("UPDATE users SET foto_profil = NULL WHERE id = ?", [userId]);
+const getAvatarByUserId = async (userId) => {
+  await ensureFotoProfilColumn();
 
-  if (oldPhotoUrl) {
-    removeLocalProfilePhoto(oldPhotoUrl);
+  const [users] = await db.query(
+    "SELECT foto_profil FROM users WHERE id = ? AND is_active = 1",
+    [userId]
+  );
+
+  if (users.length === 0 || !users[0].foto_profil) {
+    return null;
   }
 
-  return getMe(userId);
+  const raw = String(users[0].foto_profil);
+  const match = raw.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+  if (!match) {
+    return null;
+  }
+
+  return {
+    mimeType: match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1],
+    buffer: Buffer.from(match[2], "base64"),
+  };
 };
 
 const changePassword = async (
@@ -256,5 +294,6 @@ module.exports = {
   updateProfile,
   updateProfilePhoto,
   deleteProfilePhoto,
+  getAvatarByUserId,
   changePassword,
 };

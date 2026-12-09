@@ -1,8 +1,6 @@
-const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
 
-const PROFILE_UPLOAD_DIR = path.join(__dirname, "..", "uploads", "profile");
 const MAX_PROFILE_PHOTO_SIZE = 2 * 1024 * 1024; // 2 MB
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -14,21 +12,7 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const ALLOWED_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
-fs.mkdirSync(PROFILE_UPLOAD_DIR, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    fs.mkdirSync(PROFILE_UPLOAD_DIR, { recursive: true });
-    cb(null, PROFILE_UPLOAD_DIR);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    const safeExt = ALLOWED_EXTENSIONS.has(ext) ? ext : ".jpg";
-    const userId = req.user?.id || "user";
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    cb(null, `profile-${userId}-${uniqueSuffix}${safeExt}`);
-  },
-});
+const storage = multer.memoryStorage();
 
 const upload = multer({
   storage,
@@ -74,6 +58,5 @@ const uploadProfilePhoto = (req, res, next) => {
 };
 
 module.exports = {
-  PROFILE_UPLOAD_DIR,
   uploadProfilePhoto,
 };

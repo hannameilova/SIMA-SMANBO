@@ -8,6 +8,7 @@ const router = express.Router();
 router.post("/login", authController.login);
 
 router.get("/me", authenticate, authController.getMe);
+router.get("/avatar/:id", authController.getAvatar);
 router.put("/profile", authenticate, authController.updateProfile);
 router.put(
   "/profile/photo",
