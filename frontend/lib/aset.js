@@ -52,7 +52,7 @@ export async function getAset({ search = "", kategori = "", lokasi = "" } = {}) 
 
   const query = params.toString();
 
-  const response = await apiRequest(`/aset?${query ? `?${query}` : ""}`, {
+  const response = await apiRequest(`/aset${query ? `?${query}` : ""}`, {
     method: "GET",
   });
 
@@ -103,4 +103,19 @@ export async function getSummaryAset() {
     method: "GET",
   });
     return response.data;
+}
+
+export async function createPengadaanAset(id, payload) {
+  if (!id) {
+    throw new Error("ID aset tidak valid.");
+  }
+
+  return apiRequest(`/aset/${encodeURIComponent(id)}/pengadaan`, {
+    method: "POST",
+    body: JSON.stringify({
+      tahun_pengadaan: Number(payload.tahun_pengadaan),
+      id_lokasi: Number(payload.id_lokasi),
+      jumlah: Number(payload.jumlah),
+    }),
+  });
 }

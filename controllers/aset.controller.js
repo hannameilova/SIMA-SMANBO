@@ -397,16 +397,16 @@ const createPengadaanAset = async (req, res) => {
     const jumlahBarang = Number(jumlah);
     const tahunSekarang = new Date().getFullYear();
 
-    // Validasi tahun pengadaan
+    // Validasi tahun pengadaan (MySQL tipe YEAR mendukung 1901-2155)
     if (
       tahun_pengadaan === undefined ||
       tahun_pengadaan === null ||
       !Number.isInteger(tahun) ||
-      tahun < 1900 ||
+      tahun < 1901 ||
       tahun > tahunSekarang
     ) {
       return res.status(400).json({
-        message: `Tahun pengadaan harus berupa tahun valid antara 1900 dan ${tahunSekarang}.`,
+        message: `Tahun pengadaan harus berupa tahun valid antara 1901 dan ${tahunSekarang}.`,
       });
     }
 
@@ -428,7 +428,8 @@ const createPengadaanAset = async (req, res) => {
       jumlah === undefined ||
       jumlah === null ||
       !Number.isInteger(jumlahBarang) ||
-      jumlahBarang <= 0
+      jumlahBarang <= 0 ||
+      jumlahBarang > 2147483647
     ) {
       return res.status(400).json({
         message: "Jumlah harus berupa bilangan bulat lebih dari 0.",
@@ -449,7 +450,7 @@ const createPengadaanAset = async (req, res) => {
       data: pengadaan,
     });
   } catch (error) {
-    console.error("Create pengadaan aset error:", error.message);
+    console.error("Create pengadaan aset error:", error);
 
     return res.status(error.statusCode || 500).json({
       message:

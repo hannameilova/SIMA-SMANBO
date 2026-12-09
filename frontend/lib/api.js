@@ -1,7 +1,6 @@
 import { clearSession, getToken, notifySessionExpired } from "./auth";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 async function parseJsonSafe(response) {
   try {
@@ -12,66 +11,24 @@ async function parseJsonSafe(response) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const token = Object.prototype.hasOwnProperty.call(options, "token")
-    ? options.token
-    : getToken();
-
-  const fetchOptions = { ...options };
-
-  delete fetchOptions.token;
-
-  const customHeaders = fetchOptions.headers || {};
-  delete fetchOptions.headers;
-
-  const requestedCache = fetchOptions.cache;
-  delete fetchOptions.cache;
-
-  const method = String(
-    fetchOptions.method || "GET"
-  ).toUpperCase();
-
-  const headers = { ...customHeaders };
-
-  const isFormData =
-    typeof FormData !== "undefined" &&
-    fetchOptions.body instanceof FormData;
-
-  if (
-    fetchOptions.body != null &&
-    !isFormData &&
-    !headers["Content-Type"]
-  ) {
-    headers["Content-Type"] = "application/json";
-  }
+  const token = options.token ?? getToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
 
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const baseUrl = API_URL.replace(/\/+$/, "");
-
-  const normalizedPath = path.startsWith("/")
-    ? path
-    : `/${path}`;
-
-  const fetchConfig = {
-    ...fetchOptions,
-    headers,
-  };
-
-  if (requestedCache !== undefined) {
-    fetchConfig.cache = requestedCache;
-  } else if (method === "GET") {
-    fetchConfig.cache = "no-store";
-  }
-
   let response;
 
   try {
-    response = await fetch(
-      `${baseUrl}${normalizedPath}`,
-      fetchConfig
-    );
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      cache: options.cache ?? "no-store",
+      headers,
+    });
   } catch (error) {
     if (error?.name === "AbortError") {
       throw error;
@@ -93,7 +50,6 @@ export async function apiRequest(path, options = {}) {
     const error = new Error(data.message || "Terjadi kesalahan pada server.");
     error.status = response.status;
     error.data = data;
-
     throw error;
   }
 

@@ -351,6 +351,9 @@ const getAsetLokasi = async (req, res) => {
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil daftar aset lokasi.",
+      ...(process.env.NODE_ENV !== "production" && {
+        error: error.message,
+      }),
     });
   }
 };

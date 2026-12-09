@@ -5,6 +5,7 @@ import { apiRequest } from "@/lib/api";
  * (lihat server.js). Route controller yang dipakai:
  *
  * GET    /stok-opname/lokasi
+ * GET    /stok-opname/lokasi/:id_lokasi/aset
  * POST   /stok-opname/sesi
  * GET    /stok-opname/sesi/:id_opname/barang
  * PUT    /stok-opname/detail/:id_detail
@@ -33,7 +34,10 @@ export async function getLokasiStokOpname(params = {}, signal) {
   }
 
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  const response = await apiRequest(`${BASE}/lokasi${suffix}`, { signal });
+  const response = await apiRequest(`${BASE}/lokasi${suffix}`, {
+    signal,
+    cache: "no-store",
+  });
   const data = ambilData(response, "Daftar ruangan tidak tersedia.");
 
   return Array.isArray(data) ? data : [];
@@ -51,7 +55,7 @@ export async function createSesiStokOpname(idLokasi) {
 export async function getBarangSesi(idOpname, signal) {
   const response = await apiRequest(
     `${BASE}/sesi/${encodeURIComponent(idOpname)}/barang`,
-    { signal }
+    { signal, cache: "no-store" }
   );
 
   return ambilData(
@@ -75,7 +79,7 @@ export async function savePemeriksaan(idDetail, payload) {
 export async function getRingkasanSesi(idOpname, signal) {
   const response = await apiRequest(
     `${BASE}/sesi/${encodeURIComponent(idOpname)}/ringkasan`,
-    { signal }
+    { signal, cache: "no-store" }
   );
 
   return ambilData(response, "Ringkasan sesi tidak tersedia.");
@@ -91,9 +95,15 @@ export async function confirmSesiStokOpname(idOpname) {
 }
 
 export async function getAsetLokasiStokOpname(idLokasi, signal) {
+  const lokasiId = Number(idLokasi);
+
+  if (!Number.isSafeInteger(lokasiId) || lokasiId <= 0) {
+    throw new Error("ID lokasi ruangan tidak valid.");
+  }
+
   const response = await apiRequest(
-    `${BASE}/lokasi/${encodeURIComponent(idLokasi)}/aset`,
-    { signal }
+    `${BASE}/lokasi/${encodeURIComponent(lokasiId)}/aset`,
+    { signal, cache: "no-store" }
   );
 
   return ambilData(response, "Daftar aset ruangan tidak tersedia.");

@@ -104,18 +104,10 @@ export default function PilihRuanganView() {
     setActionError("Status ruangan tidak dikenali. Silakan muat ulang daftar ruangan.");
   }
 
-  // Melihat daftar aset ruangan atau hasil opname terakhir
+  // Melihat daftar aset ruangan terkini dari stok inventaris lokasi
   function handleViewResult(room) {
     if (!room?.id) {
       setActionError("ID ruangan tidak valid.");
-      return;
-    }
-
-    const status = ambilStatusRuangan(room);
-    const idOpname = ambilIdOpname(room);
-
-    if (status === "selesai_opname" && idOpname) {
-      router.push(`/stok-opname/${idOpname}/ringkasan`);
       return;
     }
 
