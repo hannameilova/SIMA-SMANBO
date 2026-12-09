@@ -56,11 +56,11 @@ export async function createPengembalian(payload) {
 }
 
 /**
- * Mengambil daftar barang dari Master Inventaris.
- * Endpoint: GET /aset
+ * Mengambil daftar barang untuk form peminjaman.
+ * Endpoint: GET /peminjaman/aset
  */
 export async function getDaftarBarangPeminjaman(signal) {
-  const response = await apiRequest("/aset", {
+  const response = await apiRequest("/peminjaman/aset", {
     method: "GET",
     signal,
   });
@@ -69,11 +69,11 @@ export async function getDaftarBarangPeminjaman(signal) {
 }
 
 /**
- * Mengambil daftar lokasi untuk dropdown.
- * Endpoint: GET /lokasi
+ * Mengambil daftar lokasi untuk dropdown peminjaman.
+ * Endpoint: GET /peminjaman/lokasi
  */
 export async function getDaftarLokasiPeminjaman(signal) {
-  const response = await apiRequest("/lokasi", {
+  const response = await apiRequest("/peminjaman/lokasi", {
     method: "GET",
     signal,
   });

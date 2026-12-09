@@ -7,6 +7,7 @@ const db = require("./config/database");
 const authRoutes = require("./routes/auth.routes");
 const lokasiRoutes = require("./routes/lokasi.routes");
 const asetRoutes = require("./routes/aset.routes");
+const dashboardRoutes = require("./routes/dashboard.routes");
 const stokOpnameRoutes = require("./routes/stokOpname.routes");
 const perpindahanAsetRoutes = require("./routes/perpindahanAset.routes");
 const peminjamanRoutes = require("./routes/peminjaman.routes");
@@ -23,6 +24,14 @@ app.use(express.json());
 
 // Autentikasi
 app.use("/auth", authRoutes);
+
+// Dashboard untuk Wakasek Sarpras
+app.use(
+  "/api/dashboard",
+  authenticate,
+  authorize("Wakasek Sarpras"),
+  dashboardRoutes
+);
 
 // Data lokasi hanya untuk Sarpras
 app.use(
@@ -41,18 +50,8 @@ app.use(
 );
 
 // Master aset hanya untuk Sarpras,
-// kecuali summary yang boleh dibaca TU untuk Dashboard.
 const authorizeAset = (req, res, next) => {
   if (req.user.role === "Wakasek Sarpras") {
-    return next();
-  }
-
-  const isSummaryDashboard =
-    req.user.role === "Tata Usaha" &&
-    req.method === "GET" &&
-    req.originalUrl.split("?")[0] === "/aset/summary";
-
-  if (isSummaryDashboard) {
     return next();
   }
 
@@ -84,12 +83,11 @@ app.use(
   pengembalianRoutes
 );
 
-// Riwayat aktivitas dibaca Sarpras dan TU,
-// karena mencakup peminjaman dan pengembalian.
+// Riwayat aktivitas hanya untuk Sarpras
 app.use(
   "/riwayat-aktivitas",
   authenticate,
-  authorize("Wakasek Sarpras", "Tata Usaha"),
+  authorize("Wakasek Sarpras"),
   riwayatAktivitasRoutes
 );
 

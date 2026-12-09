@@ -408,7 +408,7 @@ export default function FilterRiwayatPerpindahan({
         {/* Rentang Waktu */}
         <div className="min-w-0 md:col-span-2 xl:col-span-1">
           <span className="mb-1.5 block text-[11px] font-semibold text-slate-600">
-            Rentang Waktu (WIB)
+            Rentang Waktu
           </span>
 
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">

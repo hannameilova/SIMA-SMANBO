@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Info, Search, SlidersHorizontal, X } from "lucide-react";
+import { Info, Search, SlidersHorizontal, X } from "lucide-react";
 import PerpindahanAsetHeader from "@/components/perpindahan-aset/PerpindahanAsetHeader";
 import AktivitasCard from "@/components/riwayat-aktivitas/AktivitasCard";
 import DetailAktivitasDrawer from "@/components/riwayat-aktivitas/DetailAktivitasDrawer";
 import FilterAktivitasDrawer from "@/components/riwayat-aktivitas/FilterAktivitasDrawer";
 import { JENIS_AKTIVITAS } from "@/lib/riwayat-aktivitas/data";
-import { getPenggunaFilter, getRiwayatAktivitas } from "@/lib/riwayat-aktivitas/service";
+import {
+  getPenggunaFilter,
+  getRiwayatAktivitas,
+} from "@/lib/riwayat-aktivitas/service";
 import {
   UKURAN_HALAMAN,
   filterKosong,
@@ -17,9 +20,42 @@ import {
   labelGrupTanggal,
   labelPeriode,
   pesanPeriode,
-  rentangHalaman,
   salinFilter,
 } from "@/lib/riwayat-aktivitas/utils";
+
+// Menampilkan maksimal 5 nomor halaman
+function buatNomorHalaman(current, total) {
+  const jumlahTampil = 5;
+  const jumlah = Math.min(jumlahTampil, total);
+
+  let awal = Math.max(
+    1,
+    current - Math.floor(jumlah / 2)
+  );
+
+  let akhir = awal + jumlah - 1;
+
+  if (akhir > total) {
+    akhir = total;
+    awal = Math.max(1, akhir - jumlah + 1);
+  }
+
+  const halaman = [];
+
+  if (awal > 1) {
+    halaman.push("...");
+  }
+
+  for (let i = awal; i <= akhir; i += 1) {
+    halaman.push(i);
+  }
+
+  if (akhir < total) {
+    halaman.push("...");
+  }
+
+  return halaman;
+}
 
 export default function RiwayatAktivitasView() {
   const [acuan] = useState(() => new Date());
@@ -29,6 +65,7 @@ export default function RiwayatAktivitasView() {
   const [drawer, setDrawer] = useState(null);
   const [aktivitasDipilih, setAktivitasDipilih] = useState(null);
   const [halaman, setHalaman] = useState(1);
+  const [pageSize, setPageSize] = useState(UKURAN_HALAMAN);
 
   const [aktivitas, setAktivitas] = useState([]);
   const [pagination, setPagination] = useState({
@@ -37,6 +74,7 @@ export default function RiwayatAktivitasView() {
     total: 0,
     total_pages: 0,
   });
+
   const [loading, setLoading] = useState(true);
   const [galat, setGalat] = useState("");
   const [percobaanUlang, setPercobaanUlang] = useState(0);
@@ -52,6 +90,7 @@ export default function RiwayatAktivitasView() {
   // Ambil pengguna filter sekali saat halaman dibuka.
   useEffect(() => {
     const controller = new AbortController();
+
     setLoadingPengguna(true);
     setGalatPengguna("");
 
@@ -59,18 +98,24 @@ export default function RiwayatAktivitasView() {
       .then((data) => setPengguna(data))
       .catch((error) => {
         if (error?.name === "AbortError") return;
-        setGalatPengguna(error?.message || "Daftar pengguna gagal dimuat.");
+
+        setGalatPengguna(
+          error?.message || "Daftar pengguna gagal dimuat."
+        );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoadingPengguna(false);
+        if (!controller.signal.aborted) {
+          setLoadingPengguna(false);
+        }
       });
 
     return () => controller.abort();
   }, [percobaanPengguna]);
 
-  // Search memakai debounce; setiap perubahan membatalkan request sebelumnya.
+  // Search memakai debounce dan membatalkan request sebelumnya.
   useEffect(() => {
     const controller = new AbortController();
+
     setLoading(true);
     setGalat("");
 
@@ -82,7 +127,7 @@ export default function RiwayatAktivitasView() {
         dari: terapan.dari,
         sampai: terapan.sampai,
         page: halaman,
-        limit: UKURAN_HALAMAN,
+        limit: pageSize,
         signal: controller.signal,
       })
         .then((response) => {
@@ -91,12 +136,23 @@ export default function RiwayatAktivitasView() {
         })
         .catch((error) => {
           if (error?.name === "AbortError") return;
-          setGalat(error?.message || "Riwayat aktivitas gagal dimuat.");
+
+          setGalat(
+            error?.message || "Riwayat aktivitas gagal dimuat."
+          );
+
           setAktivitas([]);
-          setPagination((prev) => ({ ...prev, total: 0, total_pages: 0 }));
+
+          setPagination((prev) => ({
+            ...prev,
+            total: 0,
+            total_pages: 0,
+          }));
         })
         .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
+          if (!controller.signal.aborted) {
+            setLoading(false);
+          }
         });
     }, kueri ? 350 : 0);
 
@@ -104,12 +160,34 @@ export default function RiwayatAktivitasView() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [kueri, terapan, halaman, percobaanUlang]);
+  }, [kueri, terapan, halaman, pageSize, percobaanUlang]);
 
-  const grup = useMemo(() => kelompokkanAktivitas(aktivitas), [aktivitas]);
+  // Kelompokkan aktivitas berdasarkan tanggal.
+  const grup = useMemo(
+    () => kelompokkanAktivitas(aktivitas),
+    [aktivitas]
+  );
+
   const halamanAman = pagination.page || halaman;
   const totalHalaman = pagination.total_pages || 0;
-  const nomorHalaman = rentangHalaman(halamanAman, totalHalaman);
+
+  // Nomor halaman yang ditampilkan.
+  const nomorHalaman = buatNomorHalaman(
+    halamanAman,
+    totalHalaman
+  );
+
+  // Menghitung rentang data.
+  const awal =
+    pagination.total === 0
+      ? 0
+      : (halamanAman - 1) * pageSize + 1;
+
+  const akhir = Math.min(
+    halamanAman * pageSize,
+    pagination.total
+  );
+
   const chip = useMemo(
     () => buatChip(terapan, pengguna),
     [terapan, pengguna]
@@ -123,6 +201,7 @@ export default function RiwayatAktivitasView() {
 
   function terapkanFilter() {
     if (galatPeriode) return;
+
     setHalaman(1);
     setTerapan(salinFilter(draf));
     setDrawer(null);
@@ -130,6 +209,7 @@ export default function RiwayatAktivitasView() {
 
   function resetFilter() {
     const kosong = filterKosong();
+
     setDraf(kosong);
     setTerapan(kosong);
     setHalaman(1);
@@ -143,6 +223,7 @@ export default function RiwayatAktivitasView() {
 
   function hapusChip(item) {
     setHalaman(1);
+
     if (item.tipe === "jenis") {
       setTerapan((prev) => ({
         ...prev,
@@ -152,11 +233,18 @@ export default function RiwayatAktivitasView() {
     }
 
     if (item.tipe === "pengguna") {
-      setTerapan((prev) => ({ ...prev, penggunaId: "semua" }));
+      setTerapan((prev) => ({
+        ...prev,
+        penggunaId: "semua",
+      }));
       return;
     }
 
-    setTerapan((prev) => ({ ...prev, dari: "", sampai: "" }));
+    setTerapan((prev) => ({
+      ...prev,
+      dari: "",
+      sampai: "",
+    }));
   }
 
   const cobaLagi = useCallback(() => {
@@ -166,21 +254,20 @@ export default function RiwayatAktivitasView() {
   return (
     <div className="min-h-full bg-[#f5f7fb]">
       <div className="mx-auto w-full max-w-[1500px] px-4 py-6 md:px-8 md:py-7">
+        {/* HEADER */}
         <PerpindahanAsetHeader
-          breadcrumbs={[
-            { label: "Operasional & Logistik" },
-            { label: "Riwayat Aktivitas" },
-          ]}
           judul="Riwayat Aktivitas"
           deskripsi="Telusuri aktivitas dan perubahan data inventaris berdasarkan waktu, pengguna, jenis aktivitas, atau barang."
         />
 
+        {/* SEARCH DAN FILTER */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative min-w-0 flex-1">
             <Search
               size={16}
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
             />
+
             <input
               type="search"
               value={kueri}
@@ -202,23 +289,29 @@ export default function RiwayatAktivitasView() {
           >
             <SlidersHorizontal size={16} />
             Filter
+
             {jumlahAktif > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-xs font-bold text-white">
                 {jumlahAktif}
               </span>
             )}
           </button>
         </div>
 
+        {/* FILTER AKTIF */}
         {chip.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-400">Filter Aktif</span>
+            <span className="text-xs text-slate-400">
+              Filter Aktif
+            </span>
+
             {chip.map((item) => (
               <span
                 key={item.kunci}
                 className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600"
               >
                 {item.label}
+
                 <button
                   type="button"
                   onClick={() => hapusChip(item)}
@@ -229,6 +322,7 @@ export default function RiwayatAktivitasView() {
                 </button>
               </span>
             ))}
+
             <button
               type="button"
               onClick={hapusSemuaFilter}
@@ -239,23 +333,42 @@ export default function RiwayatAktivitasView() {
           </div>
         )}
 
+        {/* JUDUL RIWAYAT */}
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold text-slate-900">Riwayat Aktivitas Terkini</h2>
-          <span className="rounded-full border border-slate-100 bg-white px-3 py-1 text-[11px] text-slate-500">
-            Menampilkan {aktivitas.length} dari {pagination.total.toLocaleString("id-ID")} aktivitas
+          <h2 className="text-base font-bold text-slate-900">
+            Riwayat Aktivitas Terkini
+          </h2>
+
+          <span className="rounded-full border border-slate-100 bg-white px-3 py-1 text-xs text-slate-500">
+            Menampilkan {aktivitas.length} dari{" "}
+            {pagination.total.toLocaleString("id-ID")} aktivitas
           </span>
         </div>
 
+        {/* LOADING */}
         {loading ? (
-          <div className="mt-4 space-y-3" aria-label="Memuat riwayat aktivitas">
-            {Array.from({ length: UKURAN_HALAMAN }).map((_, indeks) => (
-              <div key={indeks} className="h-24 animate-pulse rounded-2xl border border-slate-100 bg-white" />
+          <div
+            className="mt-4 space-y-3"
+            aria-label="Memuat riwayat aktivitas"
+          >
+            {Array.from({ length: pageSize }).map((_, indeks) => (
+              <div
+                key={indeks}
+                className="h-24 animate-pulse rounded-2xl border border-slate-100 bg-white"
+              />
             ))}
           </div>
         ) : galat ? (
+          /* ERROR */
           <div className="mt-4 rounded-2xl border border-red-100 bg-white px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-slate-800">Riwayat aktivitas gagal dimuat</p>
-            <p className="mt-1 text-xs text-slate-500">{galat}</p>
+            <p className="text-sm font-semibold text-slate-800">
+              Riwayat aktivitas gagal dimuat
+            </p>
+
+            <p className="mt-1 text-xs text-slate-500">
+              {galat}
+            </p>
+
             <button
               type="button"
               onClick={cobaLagi}
@@ -265,13 +378,18 @@ export default function RiwayatAktivitasView() {
             </button>
           </div>
         ) : aktivitas.length === 0 ? (
+          /* DATA KOSONG */
           <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center">
-            <p className="text-sm font-semibold text-slate-800">Tidak ada aktivitas yang cocok</p>
+            <p className="text-sm font-semibold text-slate-800">
+              Tidak ada aktivitas yang cocok
+            </p>
+
             <p className="mt-1 text-xs text-slate-500">
               Ubah kata pencarian atau filter untuk melihat riwayat lain.
             </p>
           </div>
         ) : (
+          /* DAFTAR AKTIVITAS */
           <div className="mt-2 space-y-6">
             {grup.map((kelompok) => (
               <section key={kelompok.kunci}>
@@ -279,12 +397,16 @@ export default function RiwayatAktivitasView() {
                   <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
-                        kelompok.kunci === kunciTanggal(acuan) ? "bg-blue-600" : "bg-slate-300"
+                        kelompok.kunci === kunciTanggal(acuan)
+                          ? "bg-blue-600"
+                          : "bg-slate-300"
                       }`}
                     />
+
                     {labelGrupTanggal(kelompok.waktu, acuan)}
                   </h3>
-                  <span className="text-[11px] text-slate-400">
+
+                  <span className="text-xs text-slate-400">
                     {kelompok.item.length} Aktivitas
                   </span>
                 </div>
@@ -294,7 +416,11 @@ export default function RiwayatAktivitasView() {
                     <AktivitasCard
                       key={item.id}
                       aktivitas={item}
-                      sorot={halamanAman === 1 && indeks === 0 && kelompok === grup[0]}
+                      sorot={
+                        halamanAman === 1 &&
+                        indeks === 0 &&
+                        kelompok === grup[0]
+                      }
                       onPilih={(pilihan) => {
                         setAktivitasDipilih(pilihan);
                         setDrawer("detail");
@@ -307,71 +433,117 @@ export default function RiwayatAktivitasView() {
           </div>
         )}
 
-        {!loading && !galat && pagination.total_pages > 0 && (
-          <nav
-            aria-label="Paginasi riwayat aktivitas"
-            className="mt-6 flex flex-wrap items-center justify-between gap-3"
-          >
-            <button
-              type="button"
-              onClick={() => setHalaman((nilai) => Math.max(1, nilai - 1))}
-              disabled={halamanAman <= 1}
-              className="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-slate-800 disabled:cursor-not-allowed disabled:text-slate-300"
-            >
-              <ChevronLeft size={16} />
-              Sebelumnya
-            </button>
+        {/* PAGINATION */}
+        {!loading && !galat && totalHalaman > 0 && (
+          <footer className="mt-6 flex flex-col gap-4 border-t border-slate-100 px-1 py-4 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+            {/* INFORMASI JUMLAH DATA */}
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="jumlah-aktivitas">
+                Baris per halaman:
+              </label>
 
-            <div className="flex items-center gap-1">
-              {nomorHalaman.map((nomor, indeks) =>
+              <select
+                id="jumlah-aktivitas"
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setHalaman(1);
+                }}
+                className="rounded border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-600 outline-none focus:border-blue-500"
+              >
+                {[5, 10, 20].map((jumlah) => (
+                  <option key={jumlah} value={jumlah}>
+                    {jumlah}
+                  </option>
+                ))}
+              </select>
+
+              <span>
+                Menampilkan {awal}–{akhir} dari{" "}
+                {pagination.total.toLocaleString("id-ID")} aktivitas
+              </span>
+            </div>
+
+            {/* TOMBOL PAGINATION */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                disabled={halamanAman <= 1 || loading}
+                onClick={() =>
+                  setHalaman((nilai) => Math.max(1, nilai - 1))
+                }
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Sebelumnya
+              </button>
+
+              {nomorHalaman.map((nomor, index) =>
                 nomor === "..." ? (
                   <span
-                    key={`elipsis-${indeks}`}
-                    className="flex h-8 w-8 items-center justify-center text-sm text-slate-400"
+                    key={`ellipsis-${index}`}
+                    className="flex h-8 items-center justify-center px-2 text-xs text-slate-400"
                   >
-                    …
+                    ...
                   </span>
                 ) : (
                   <button
                     key={nomor}
                     type="button"
                     onClick={() => setHalaman(nomor)}
-                    aria-current={nomor === halamanAman ? "page" : undefined}
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg text-sm font-semibold transition ${
-                      nomor === halamanAman ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-white"
+                    disabled={loading}
+                    aria-current={
+                      nomor === halamanAman ? "page" : undefined
+                    }
+                    className={`flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                      nomor === halamanAman
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
                     {nomor}
                   </button>
                 )
               )}
-            </div>
 
-            <button
-              type="button"
-              onClick={() => setHalaman((nilai) => Math.min(totalHalaman, nilai + 1))}
-              disabled={halamanAman >= totalHalaman}
-              className="inline-flex items-center gap-1 text-sm text-slate-600 transition hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-300"
-            >
-              Berikutnya
-              <ChevronRight size={16} />
-            </button>
-          </nav>
+              <button
+                type="button"
+                disabled={halamanAman >= totalHalaman || loading}
+                onClick={() =>
+                  setHalaman((nilai) =>
+                    Math.min(totalHalaman, nilai + 1)
+                  )
+                }
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Berikutnya
+              </button>
+            </div>
+          </footer>
         )}
 
+        {/* INFORMASI RIWAYAT */}
         <div className="mt-8 flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
-          <Info size={15} className="mt-0.5 shrink-0 text-blue-500" />
-          <p>Riwayat tersimpan otomatis dan tidak dapat diubah atau dihapus.</p>
+          <Info
+            size={15}
+            className="mt-0.5 shrink-0 text-blue-500"
+          />
+
+          <p>
+            Riwayat tersimpan otomatis dan tidak dapat diubah atau dihapus.
+          </p>
         </div>
       </div>
 
+      {/* DRAWER FILTER */}
       {drawer === "filter" && (
         <FilterAktivitasDrawer
           draf={draf}
           pengguna={pengguna}
           loadingPengguna={loadingPengguna}
           galatPengguna={galatPengguna}
-          onMuatUlangPengguna={() => setPercobaanPengguna((nilai) => nilai + 1)}
+          onMuatUlangPengguna={() =>
+            setPercobaanPengguna((nilai) => nilai + 1)
+          }
           galat={galatPeriode}
           onChange={setDraf}
           onTutup={() => setDrawer(null)}
@@ -380,6 +552,7 @@ export default function RiwayatAktivitasView() {
         />
       )}
 
+      {/* DRAWER DETAIL */}
       {drawer === "detail" && aktivitasDipilih && (
         <DetailAktivitasDrawer
           aktivitas={aktivitasDipilih}
@@ -396,6 +569,7 @@ export default function RiwayatAktivitasView() {
 function buatChip(filter, pengguna) {
   const chip = filter.jenis.map((id) => {
     const jenis = JENIS_AKTIVITAS.find((item) => item.id === id);
+
     return {
       kunci: `jenis-${id}`,
       tipe: "jenis",
@@ -405,7 +579,10 @@ function buatChip(filter, pengguna) {
   });
 
   if (filter.penggunaId !== "semua") {
-    const orang = pengguna.find((item) => String(item.id) === String(filter.penggunaId));
+    const orang = pengguna.find(
+      (item) => String(item.id) === String(filter.penggunaId)
+    );
+
     chip.push({
       kunci: "pengguna",
       tipe: "pengguna",

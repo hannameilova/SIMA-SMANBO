@@ -738,7 +738,7 @@ export default function DrawerPeminjaman({
                 <p className="mt-0.5">{errorMaster}</p>
 
                 <p className="mt-1 text-amber-600">
-                  Pastikan Anda memiliki akses ke endpoint /aset dan /lokasi.
+                  Pastikan Anda memiliki akses ke endpoint /peminjaman/aset dan /peminjaman/lokasi.
                 </p>
               </div>
             </div>

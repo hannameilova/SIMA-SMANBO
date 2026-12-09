@@ -1,5 +1,18 @@
 const db = require("../config/database");
 
+/**
+ * Riwayat aktivitas dari tabel yang sudah ada. Tidak ada tabel baru.
+ *
+ * perubahan_data  : penghapusan_data
+ * stok_opname     : stok_opname
+ * perpindahan_aset: perpindahan_aset
+ * peminjaman      : peminjaman
+ * pengembalian    : pengembalian
+ *
+ * id aktivitas = `${jenis}:${id_sumber}`.
+ * Amplop daftar: { items, pagination: { page, limit, total, total_pages } }.
+ */
+
 const JENIS = [
   "perubahan_data",
   "stok_opname",
@@ -14,11 +27,17 @@ const LIMIT_MAKS = 100;
 const PAGE_MAKS = 1000000;
 const PANJANG_CARI_MAKS = 100;
 
+const ZONA_WAKTU = "Asia/Jakarta";
+const OFFSET_WIB = "+07:00";
+
 const TEKS = "CAST(CONCAT_WS(' ',";
+
 const TEKS_AKHIR =
   ") AS CHAR(4000) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
+
 const NAMA =
   "CAST(%s AS CHAR(150) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
+
 const PERAN =
   "CAST(%s AS CHAR(50) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
 
@@ -74,6 +93,7 @@ const CABANG = {
     LEFT JOIN users u
       ON u.nip = (h.nip_penghapus COLLATE utf8mb4_unicode_ci)
   `,
+
   stok_opname: `
     SELECT
       'stok_opname' AS jenis,
@@ -95,6 +115,7 @@ const CABANG = {
     LEFT JOIN lokasi l
       ON l.id = so.id_lokasi
   `,
+
   perpindahan_aset: `
     SELECT
       'perpindahan_aset' AS jenis,
@@ -125,6 +146,7 @@ const CABANG = {
     LEFT JOIN lokasi lt
       ON lt.id = p.id_lokasi_tujuan
   `,
+
   peminjaman: `
     SELECT
       'peminjaman' AS jenis,
@@ -156,6 +178,7 @@ const CABANG = {
     LEFT JOIN lokasi l
       ON l.id = p.id_lokasi_pakai
   `,
+
   pengembalian: `
     SELECT
       'pengembalian' AS jenis,
@@ -205,6 +228,7 @@ const DETAIL_SQL = {
     WHERE id_penghapusan = ?
     LIMIT 1
   `,
+
   stok_opname: `
     SELECT
       l.nama_lokasi,
@@ -222,6 +246,7 @@ const DETAIL_SQL = {
     WHERE so.id_opname = ?
     LIMIT 1
   `,
+
   perpindahan_aset: `
     SELECT
       p.nomor_mutasi,
@@ -252,6 +277,7 @@ const DETAIL_SQL = {
     WHERE p.id_perpindahan = ?
     LIMIT 1
   `,
+
   peminjaman: `
     SELECT
       p.kode_transaksi,
@@ -280,6 +306,7 @@ const DETAIL_SQL = {
     WHERE p.id_peminjaman = ?
     LIMIT 1
   `,
+
   pengembalian: `
     SELECT
       p.kode_transaksi,
@@ -472,7 +499,10 @@ function formatTanggalWIB(nilai) {
 
 function keBilanganAman(nilai) {
   if (typeof nilai === "bigint") {
-    if (nilai <= 0n || nilai > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (
+      nilai <= 0n ||
+      nilai > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
       return null;
     }
 
@@ -484,7 +514,11 @@ function keBilanganAman(nilai) {
     nilai = Number(nilai);
   }
 
-  if (typeof nilai === "number" && Number.isSafeInteger(nilai) && nilai > 0) {
+  if (
+    typeof nilai === "number" &&
+    Number.isSafeInteger(nilai) &&
+    nilai > 0
+  ) {
     return nilai;
   }
 
@@ -496,7 +530,10 @@ function bacaBulat(nilai, nama, bawaan, maksimum) {
     return bawaan;
   }
 
-  if (typeof nilai !== "number" && typeof nilai !== "string") {
+  if (
+    typeof nilai !== "number" &&
+    typeof nilai !== "string"
+  ) {
     throw buatError(`${nama} tidak valid.`, 400);
   }
 
@@ -506,7 +543,11 @@ function bacaBulat(nilai, nama, bawaan, maksimum) {
 
   const angka = Number(nilai);
 
-  if (!Number.isSafeInteger(angka) || angka < 1 || angka > maksimum) {
+  if (
+    !Number.isSafeInteger(angka) ||
+    angka < 1 ||
+    angka > maksimum
+  ) {
     throw buatError(`${nama} tidak valid.`, 400);
   }
 
@@ -518,7 +559,10 @@ function bacaTanggal(nilai, nama) {
     return null;
   }
 
-  if (typeof nilai !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(nilai)) {
+  if (
+    typeof nilai !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(nilai)
+  ) {
     throw buatError(`${nama} tidak valid.`, 400);
   }
 
@@ -537,7 +581,12 @@ function bacaTanggal(nilai, nama) {
 }
 
 function bacaJenis(jenis) {
-  if (jenis === undefined || jenis === null || jenis === "" || jenis === "semua") {
+  if (
+    jenis === undefined ||
+    jenis === null ||
+    jenis === "" ||
+    jenis === "semua"
+  ) {
     return [];
   }
 
@@ -545,7 +594,8 @@ function bacaJenis(jenis) {
   const unik = [];
 
   mentah.forEach((item) => {
-    const bagian = typeof item === "string" ? item.split(",") : [item];
+    const bagian =
+      typeof item === "string" ? item.split(",") : [item];
 
     bagian.forEach((nilai) => {
       const id = typeof nilai === "string" ? nilai.trim() : "";
@@ -575,7 +625,10 @@ function bacaPengguna(pengguna) {
     return null;
   }
 
-  if (typeof pengguna !== "number" && typeof pengguna !== "string") {
+  if (
+    typeof pengguna !== "number" &&
+    typeof pengguna !== "string"
+  ) {
     throw buatError("Filter pengguna tidak valid.", 400);
   }
 
@@ -589,13 +642,18 @@ function bacaPengguna(pengguna) {
 }
 
 function bacaFilter(params) {
-  if (!params || typeof params !== "object" || Array.isArray(params)) {
+  if (
+    !params ||
+    typeof params !== "object" ||
+    Array.isArray(params)
+  ) {
     throw buatError("Parameter riwayat aktivitas tidak valid.", 400);
   }
 
-  const search = params.search === undefined || params.search === null
-    ? ""
-    : params.search;
+  const search =
+    params.search === undefined || params.search === null
+      ? ""
+      : params.search;
 
   if (typeof search !== "string") {
     throw buatError("Kata pencarian tidak valid.", 400);
@@ -617,8 +675,20 @@ function bacaFilter(params) {
     );
   }
 
-  const page = bacaBulat(params.page, "Halaman", PAGE_BAWAAN, PAGE_MAKS);
-  const limit = bacaBulat(params.limit, "Limit", LIMIT_BAWAAN, LIMIT_MAKS);
+  const page = bacaBulat(
+    params.page,
+    "Halaman",
+    PAGE_BAWAAN,
+    PAGE_MAKS
+  );
+
+  const limit = bacaBulat(
+    params.limit,
+    "Limit",
+    LIMIT_BAWAAN,
+    LIMIT_MAKS
+  );
+
   const offset = (page - 1) * limit;
 
   if (!Number.isSafeInteger(offset)) {
@@ -642,9 +712,13 @@ function polaLike(kata) {
 }
 
 function sqlSumber(jenis) {
-  const urutan = jenis.length ? JENIS.filter((id) => jenis.includes(id)) : JENIS;
+  const urutan = jenis.length
+    ? JENIS.filter((id) => jenis.includes(id))
+    : JENIS;
 
-  return urutan.map((id) => CABANG[id]).join("\nUNION ALL\n");
+  return urutan
+    .map((id) => CABANG[id])
+    .join("\nUNION ALL\n");
 }
 
 function bangunDari(filter) {
@@ -655,6 +729,7 @@ function bangunDari(filter) {
     kondisi.push(
       "(aktivitas.teks_cari LIKE ? ESCAPE '\\\\' OR CONCAT(aktivitas.jenis, ':', aktivitas.id_sumber) LIKE ? ESCAPE '\\\\')"
     );
+
     const pola = polaLike(filter.search);
     nilai.push(pola, pola);
   }
@@ -677,7 +752,10 @@ function bangunDari(filter) {
     nilai.push(`${filter.sampai} 00:00:00`);
   }
 
-  const where = kondisi.length > 0 ? `WHERE ${kondisi.join(" AND ")}` : "";
+  const where =
+    kondisi.length > 0
+      ? `WHERE ${kondisi.join(" AND ")}`
+      : "";
 
   return {
     sqlFrom: `FROM (${sqlSumber(filter.jenis)}) aktivitas ${where}`,
@@ -689,7 +767,10 @@ function petakanItem(baris) {
   const idSumber = keBilanganAman(baris.id_sumber);
 
   if (!JENIS.includes(baris.jenis) || idSumber === null) {
-    throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+    throw buatError(
+      "Format data riwayat aktivitas tidak sesuai.",
+      500
+    );
   }
 
   let idUser = null;
@@ -705,12 +786,26 @@ function petakanItem(baris) {
     }
   }
 
-  if (baris.nama !== null && baris.nama !== undefined && typeof baris.nama !== "string") {
-    throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+  if (
+    baris.nama !== null &&
+    baris.nama !== undefined &&
+    typeof baris.nama !== "string"
+  ) {
+    throw buatError(
+      "Format data riwayat aktivitas tidak sesuai.",
+      500
+    );
   }
 
-  if (baris.role !== null && baris.role !== undefined && typeof baris.role !== "string") {
-    throw buatError("Format data riwayat aktivitas tidak sesuai.", 500);
+  if (
+    baris.role !== null &&
+    baris.role !== undefined &&
+    typeof baris.role !== "string"
+  ) {
+    throw buatError(
+      "Format data riwayat aktivitas tidak sesuai.",
+      500
+    );
   }
 
   // ID sumber hanya diperlukan aplikasi untuk membuka detail.
@@ -771,9 +866,10 @@ function parseIdAktivitas(id) {
     throw buatError("ID aktivitas tidak valid.", 400);
   }
 
-  const cocok = /^(perubahan_data|stok_opname|perpindahan_aset|peminjaman|pengembalian):([1-9]\d*)$/.exec(
-    id.trim()
-  );
+  const cocok =
+    /^(perubahan_data|stok_opname|perpindahan_aset|peminjaman|pengembalian):([1-9]\d*)$/.exec(
+      id.trim()
+    );
 
   if (!cocok || cocok[2].length > 15) {
     throw buatError("ID aktivitas tidak valid.", 400);
@@ -884,10 +980,14 @@ async function getRiwayatAktivitas(params = {}) {
     `SELECT COUNT(*) AS total ${sqlFrom}`,
     nilai
   );
+
   const total = Number(countRows[0]?.total);
 
   if (!Number.isSafeInteger(total) || total < 0) {
-    throw buatError("Total riwayat aktivitas tidak valid.", 500);
+    throw buatError(
+      "Total riwayat aktivitas tidak valid.",
+      500
+    );
   }
 
   const [rows] = await db.query(
@@ -912,7 +1012,8 @@ async function getRiwayatAktivitas(params = {}) {
       page: filter.page,
       limit: filter.limit,
       total,
-      total_pages: total === 0 ? 0 : Math.ceil(total / filter.limit),
+      total_pages:
+        total === 0 ? 0 : Math.ceil(total / filter.limit),
     },
   };
 }
@@ -972,8 +1073,15 @@ async function getPenggunaFilter() {
   return rows.map((baris) => {
     const id = keBilanganAman(baris.id);
 
-    if (id === null || typeof baris.nama !== "string" || typeof baris.role !== "string") {
-      throw buatError("Format data pengguna tidak sesuai.", 500);
+    if (
+      id === null ||
+      typeof baris.nama !== "string" ||
+      typeof baris.role !== "string"
+    ) {
+      throw buatError(
+        "Format data pengguna tidak sesuai.",
+        500
+      );
     }
 
     const pengguna = {
@@ -982,7 +1090,10 @@ async function getPenggunaFilter() {
       role: baris.role,
     };
 
-    if (typeof baris.nip === "string" && baris.nip.trim() !== "") {
+    if (
+      typeof baris.nip === "string" &&
+      baris.nip.trim() !== ""
+    ) {
       pengguna.nip = baris.nip;
     }
 
