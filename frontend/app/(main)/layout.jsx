@@ -2,9 +2,18 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { isAuthenticated, getUser, clearSession } from "@/lib/auth";
+import {
+  SESSION_EXPIRED_EVENT,
+  clearSession,
+  getToken,
+  getUser,
+  hasStoredSession,
+  isAuthenticated,
+  isTokenExpired,
+} from "@/lib/auth";
+import { getCurrentUser } from "@/lib/api";
 import {
   ROLES,
   filterNavigasiByRole,
@@ -68,6 +77,9 @@ const NAVIGASI = [
   },
 ];
 
+const IDLE_TIMEOUT_MS =
+  Number(process.env.NEXT_PUBLIC_IDLE_TIMEOUT_MS) || 30 * 60 * 1000;
+
 function MainLayoutContent({ children }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -76,13 +88,30 @@ function MainLayoutContent({ children }) {
   const [ready, setReady] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const lastActivityRef = useRef(0);
+  const redirectingRef = useRef(false);
+
+  const redirectToSessionExpired = useCallback(() => {
+    if (redirectingRef.current) return;
+    redirectingRef.current = true;
+    clearSession();
+    setUser(null);
+    router.replace("/session-expired");
+  }, [router]);
 
   // 1. Memeriksa sesi login & menyinkronkan user aktif
   useEffect(() => {
     setMounted(true);
+    redirectingRef.current = false;
 
     function syncSessionUser() {
       if (!isAuthenticated()) {
+        if (hasStoredSession()) {
+          redirectToSessionExpired();
+          setReady(true);
+          return;
+        }
+
         setUser(null);
         router.replace("/login");
         setReady(true);
@@ -95,11 +124,81 @@ function MainLayoutContent({ children }) {
 
     syncSessionUser();
     window.addEventListener("storage", syncSessionUser);
+    window.addEventListener(SESSION_EXPIRED_EVENT, redirectToSessionExpired);
 
     return () => {
       window.removeEventListener("storage", syncSessionUser);
+      window.removeEventListener(
+        SESSION_EXPIRED_EVENT,
+        redirectToSessionExpired
+      );
     };
-  }, [router, pathname]);
+  }, [router, pathname, redirectToSessionExpired]);
+
+  // 1b. Verifikasi token ke server saat sesi aktif
+  useEffect(() => {
+    if (!ready || !isAuthenticated()) return;
+
+    const controller = new AbortController();
+
+    getCurrentUser(getToken()).catch(() => {
+      // Penanganan 401 sudah dilakukan terpusat di apiRequest; abaikan error jaringan.
+    });
+
+    return () => controller.abort();
+  }, [ready, pathname]);
+
+  // 1c. Deteksi ketidakaktifan pengguna & kedaluwarsa token berkala
+  useEffect(() => {
+    if (!ready || !isAuthenticated()) return;
+
+    lastActivityRef.current = Date.now();
+
+    function updateActivity() {
+      lastActivityRef.current = Date.now();
+    }
+
+    function checkSessionValidity() {
+      const token = getToken();
+      if (!token || isTokenExpired(token)) {
+        redirectToSessionExpired();
+        return;
+      }
+
+      if (Date.now() - lastActivityRef.current >= IDLE_TIMEOUT_MS) {
+        redirectToSessionExpired();
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        checkSessionValidity();
+      }
+    }
+
+    const activityEvents = [
+      "mousemove",
+      "mousedown",
+      "keydown",
+      "scroll",
+      "touchstart",
+    ];
+
+    activityEvents.forEach((eventName) => {
+      window.addEventListener(eventName, updateActivity, { passive: true });
+    });
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    const intervalId = window.setInterval(checkSessionValidity, 30 * 1000);
+
+    return () => {
+      activityEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, updateActivity);
+      });
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.clearInterval(intervalId);
+    };
+  }, [ready, redirectToSessionExpired]);
 
   // 2. Menutup menu mobile ketika berpindah halaman
   useEffect(() => {
