@@ -488,9 +488,11 @@ const createPengadaanAset = async (
   { tahun_pengadaan, id_lokasi, jumlah }
 ) => {
   const connection = await db.getConnection();
+  let transaksiAktif = false;
 
   try {
     await connection.beginTransaction();
+    transaksiAktif = true;
 
     // Validasi aset
     const [barang] = await connection.query(
@@ -539,6 +541,7 @@ const createPengadaanAset = async (
         WHERE id_barang = ?
           AND tahun_pengadaan = ?
         LIMIT 1
+        FOR UPDATE
       `,
       [idBarang, tahun_pengadaan]
     );
@@ -563,7 +566,7 @@ const createPengadaanAset = async (
       idPengadaan = pengadaanBaru.insertId;
     }
 
-    // Tambahkan stok pada lokasi yang dipilih
+    // Tambahkan stok pada lokasi yang dipilih (unique key: id_pengadaan, id_lokasi, kondisi, status_penggunaan)
     await connection.query(
       `
         INSERT INTO stok_lokasi (
@@ -575,9 +578,9 @@ const createPengadaanAset = async (
         )
         VALUES (?, ?, ?, 'baik', 'aktif')
         ON DUPLICATE KEY UPDATE
-          jumlah = jumlah + VALUES(jumlah)
+          jumlah = stok_lokasi.jumlah + ?
       `,
-      [idPengadaan, id_lokasi, jumlah]
+      [idPengadaan, id_lokasi, jumlah, jumlah]
     );
 
     // Ambil jumlah stok terbaru
@@ -595,6 +598,7 @@ const createPengadaanAset = async (
     );
 
     await connection.commit();
+    transaksiAktif = false;
 
     return {
       id_barang: barang[0].id_barang,
@@ -611,7 +615,9 @@ const createPengadaanAset = async (
       status_penggunaan: "aktif",
     };
   } catch (error) {
-    await connection.rollback();
+    if (transaksiAktif) {
+      await connection.rollback();
+    }
     throw error;
   } finally {
     connection.release();

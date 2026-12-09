@@ -473,10 +473,7 @@ const sinkronkanDetailSesiAktif = async (idOpname) => {
 };
 
 const getDataKelompokSesi = async (idOpname) => {
-  // Sinkronkan pengadaan/stok terbaru sebelum membaca detail sesi.
-  await sinkronkanDetailSesiAktif(idOpname);
-
-  // 1. Ambil informasi sesi
+  // 1. Ambil informasi sesi (menggunakan snapshot sesi tanpa menghapus/mengubah hasil pemeriksaan pengguna)
   const [sesiRows] = await db.query(
     `SELECT
         so.id_opname,
@@ -1472,6 +1469,8 @@ const getAsetLokasi = async (idLokasi) => {
       jumlah_jenis_barang: jumlahJenisBarang,
       total_unit: totalUnit,
       kondisi_baik: kondisiBaik,
+      kondisi_rusak_ringan: kondisiRusakRingan,
+      kondisi_rusak_berat: kondisiRusakBerat,
       kondisi_rusak_total: kondisiRusakRingan + kondisiRusakBerat,
     },
 

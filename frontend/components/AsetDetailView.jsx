@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Info, Plus } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import {
+  createPengadaanAset,
   formatAngka,
   groupLokasiPengadaan,
   labelKategori,
@@ -34,7 +35,7 @@ export default function AsetDetailView() {
   const id = params?.id;
 
   const [aset, setAset] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -52,12 +53,7 @@ export default function AsetDetailView() {
 
   // 1. Mengambil detail aset
   useEffect(() => {
-    if (!id) {
-      setAset(null);
-      setError("ID aset tidak ditemukan. Periksa URL halaman.");
-      setLoading(false);
-      return;
-    }
+    if (!id) return;
 
     const controller = new AbortController();
 
@@ -152,16 +148,10 @@ export default function AsetDetailView() {
     setErrorPengadaan("");
 
     try {
-      await apiRequest(`/aset/${id}/pengadaan`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          tahun_pengadaan: Number(formPengadaan.tahun_pengadaan),
-          id_lokasi: Number(formPengadaan.id_lokasi),
-          jumlah: Number(formPengadaan.jumlah),
-        }),
+      await createPengadaanAset(id, {
+        tahun_pengadaan: Number(formPengadaan.tahun_pengadaan),
+        id_lokasi: Number(formPengadaan.id_lokasi),
+        jumlah: Number(formPengadaan.jumlah),
       });
 
       setShowTambahPengadaan(false);
@@ -183,7 +173,7 @@ export default function AsetDetailView() {
   };
 
   // 4. Tampilan loading
-  if (loading) {
+  if (id && loading) {
     return (
       <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
         <p role="status" className="text-sm text-slate-500">
@@ -193,15 +183,19 @@ export default function AsetDetailView() {
     );
   }
 
+  const errorMessage = id
+    ? error
+    : "ID aset tidak ditemukan. Periksa URL halaman.";
+
   // 5. Tampilan jika terjadi error
-  if (error || !aset) {
+  if (errorMessage || !aset) {
     return (
       <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
         <p role="alert" className="text-sm font-semibold text-slate-800">
-          {error || "Data aset tidak ditemukan."}
+          {errorMessage || "Data aset tidak ditemukan."}
         </p>
 
-        {error && id && (
+        {errorMessage && id && (
           <button
             type="button"
             onClick={() => {
@@ -560,7 +554,7 @@ export default function AsetDetailView() {
                 <input
                   id="tahun-pengadaan"
                   type="number"
-                  min="1900"
+                  min="1901"
                   max={new Date().getFullYear()}
                   step="1"
                   required

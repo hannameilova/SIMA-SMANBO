@@ -70,7 +70,7 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
   const idValid = Number.isSafeInteger(idLokasi) && idLokasi > 0;
 
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(idValid);
   const [error, setError] = useState("");
   const [errorAksi, setErrorAksi] = useState("");
   const [startingSession, setStartingSession] = useState(false);
@@ -113,6 +113,20 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
 
     return () => controller.abort();
   }, [idLokasi, idValid, reloadKey]);
+
+  // Ambil ulang data terbaru jika halaman dipulihkan dari browser bfcache
+  useEffect(() => {
+    if (!idValid) return;
+
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        setReloadKey((nilai) => nilai + 1);
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, [idValid]);
 
   const handleMulaiOpname = useCallback(async () => {
     if (!data?.lokasi || startingSession) return;
@@ -314,10 +328,6 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                 <div className="mt-3.5 flex flex-wrap items-center gap-2">
                   <span className="rounded-lg border border-blue-400 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-blue-700">
                     Total Sistem: {formatAngka(ringkasan.total_unit)} Unit
-                  </span>
-
-                  <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
-                    Riwayat Opname: {riwayatChipLabel}
                   </span>
                 </div>
               </section>

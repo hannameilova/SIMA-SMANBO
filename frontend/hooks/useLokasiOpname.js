@@ -57,6 +57,18 @@ export function useLokasiOpname() {
     return () => controller.abort();
   }, [reloadKey]);
 
+  // Ambil ulang daftar lokasi jika halaman dipulihkan dari browser bfcache
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        setReloadKey((nilai) => nilai + 1);
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
   // Normalisasi data lokasi sekaligus mempertahankan ID sesi opname
   const lokasi = useMemo(
     () =>
