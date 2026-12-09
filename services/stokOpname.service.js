@@ -269,8 +269,7 @@ const createSesiStokOpname = async (idLokasi, nipPengguna) => {
  * Aturan:
  * - Hanya sesi draft/berlangsung yang disinkronkan.
  * - Stok baru dengan jumlah > 0 ditambahkan ke detail sesi.
- * - Perubahan jumlah/kondisi pada stok yang sudah tercatat
- *   akan memperbarui snapshot.
+ * - Perubahan jumlah/kondisi pada stok yang sudah tercatat akan memperbarui snapshot.
  * - Hasil pemeriksaan hanya direset pada kelompok stok yang berubah.
  * - Sesi yang sudah selesai tidak pernah diubah.
  */
@@ -299,7 +298,7 @@ const sinkronkanDetailSesiAktif = async (idOpname) => {
     const sesi = sesiRows[0];
 
     // Sesi selesai bersifat final dan tidak boleh diubah.
-    if (!['draft', 'berlangsung'].includes(sesi.status)) {
+    if (!["draft", "berlangsung"].includes(sesi.status)) {
       await connection.commit();
       return;
     }
@@ -357,7 +356,7 @@ const sinkronkanDetailSesiAktif = async (idOpname) => {
         Number(stok.id_pengadaan),
         Number(stok.id_lokasi),
         stok.status_penggunaan
-      ].join('-');
+      ].join("-");
 
       // Stok baru hanya dimasukkan jika jumlahnya lebih dari 0.
       if (!detailLama) {
@@ -1306,162 +1305,177 @@ const confirmSesiStokOpname = async (idOpname) => {
   }
 };
 
-// Mengambil daftar aset sistem pada satu ruangan (mode lihat saja)
+// Mengambil daftar aset dan ringkasan inventaris pada satu lokasi.
 const getAsetLokasi = async (idLokasi) => {
+  // 1. Validasi dan ambil informasi lokasi.
   const [lokasiRows] = await db.query(
     `SELECT
-       l.id,
-       l.nama_lokasi,
-       l.kategori,
-       l.kategori_lainnya,
-       sesi_terakhir.id_opname AS id_opname,
-       CASE
-         WHEN sesi_terakhir.status IS NULL
-           THEN 'belum_diperiksa'
-         WHEN sesi_terakhir.status IN ('draft', 'berlangsung')
-           THEN 'berlangsung'
-         WHEN sesi_terakhir.status = 'selesai'
-           THEN 'selesai_opname'
-         ELSE 'belum_diperiksa'
-       END AS status_opname,
-       riwayat_opname.terakhir_opname AS terakhir_opname
-     FROM lokasi l
-     LEFT JOIN (
-       SELECT
-         so.id_opname,
-         so.id_lokasi,
-         so.status
-       FROM stok_opname so
-       INNER JOIN (
-         SELECT
-           id_lokasi,
-           MAX(id_opname) AS id_opname
-         FROM stok_opname
-         GROUP BY id_lokasi
-       ) terbaru
-         ON terbaru.id_opname = so.id_opname
-     ) sesi_terakhir
-       ON sesi_terakhir.id_lokasi = l.id
-     LEFT JOIN (
-       SELECT
-         id_lokasi,
-         MAX(tanggal_selesai) AS terakhir_opname
-       FROM stok_opname
-       WHERE status = 'selesai'
-         AND tanggal_selesai IS NOT NULL
-       GROUP BY id_lokasi
-     ) riwayat_opname
-       ON riwayat_opname.id_lokasi = l.id
-     WHERE l.id = ?
+        id,
+        nama_lokasi,
+        kategori,
+        kategori_lainnya
+     FROM lokasi
+     WHERE id = ?
      LIMIT 1`,
     [idLokasi]
   );
 
   if (lokasiRows.length === 0) {
-    const error = new Error("Ruangan tidak ditemukan.");
+    const error = new Error("Lokasi tidak ditemukan.");
     error.code = "LOKASI_NOT_FOUND";
     throw error;
   }
 
-  const lokasi = lokasiRows[0];
+  const lokasiDasar = lokasiRows[0];
 
-  const [stokRows] = await db.query(
+  // 2. Ambil sesi Stok Opname terbaru pada lokasi.
+  const [sesiRows] = await db.query(
+    `SELECT id_opname, status
+     FROM stok_opname
+     WHERE id_lokasi = ?
+     ORDER BY id_opname DESC
+     LIMIT 1`,
+    [idLokasi]
+  );
+
+  const sesiTerakhir = sesiRows[0] || null;
+  let statusOpname = "belum_diperiksa";
+
+  if (sesiTerakhir) {
+    if (["draft", "berlangsung"].includes(sesiTerakhir.status)) {
+      statusOpname = "berlangsung";
+    } else if (sesiTerakhir.status === "selesai") {
+      statusOpname = "selesai_opname";
+    }
+  }
+
+  // 3. Ambil tanggal Stok Opname terakhir yang sudah selesai.
+  const [riwayatRows] = await db.query(
+    `SELECT MAX(tanggal_selesai) AS terakhir_opname
+     FROM stok_opname
+     WHERE id_lokasi = ?
+       AND status = 'selesai'
+       AND tanggal_selesai IS NOT NULL`,
+    [idLokasi]
+  );
+
+  // 4. Ambil aset yang memiliki jumlah stok positif pada lokasi.
+  // Semua status penggunaan disertakan agar data di halaman lokasi
+  // konsisten dengan daftar dan jumlah stok yang tercatat di inventaris.
+  const [asetRows] = await db.query(
     `SELECT
-       sl.id_stok,
-       sl.id_pengadaan,
-       sl.kondisi,
-       sl.jumlah,
-       pb.tahun_pengadaan,
-       b.id_barang,
-       b.kode_barang,
-       b.nama_barang,
-       b.kategori
+        b.id_barang,
+        b.kode_barang,
+        b.nama_barang,
+        b.kategori,
+        pb.id_pengadaan,
+        pb.tahun_pengadaan,
+
+        COALESCE(SUM(sl.jumlah), 0) AS total_unit,
+
+        COALESCE(
+          SUM(CASE WHEN sl.kondisi = 'baik' THEN sl.jumlah ELSE 0 END),
+          0
+        ) AS kondisi_baik,
+
+        COALESCE(
+          SUM(CASE WHEN sl.kondisi = 'rusak_ringan' THEN sl.jumlah ELSE 0 END),
+          0
+        ) AS kondisi_rusak_ringan,
+
+        COALESCE(
+          SUM(CASE WHEN sl.kondisi = 'rusak_berat' THEN sl.jumlah ELSE 0 END),
+          0
+        ) AS kondisi_rusak_berat
+
      FROM stok_lokasi sl
      INNER JOIN pengadaan_barang pb
        ON pb.id_pengadaan = sl.id_pengadaan
      INNER JOIN barang b
        ON b.id_barang = pb.id_barang
+
      WHERE sl.id_lokasi = ?
        AND sl.jumlah > 0
+
+     GROUP BY
+       b.id_barang,
+       b.kode_barang,
+       b.nama_barang,
+       b.kategori,
+       pb.id_pengadaan,
+       pb.tahun_pengadaan
+
+     HAVING SUM(sl.jumlah) > 0
+
      ORDER BY
        b.nama_barang ASC,
        pb.tahun_pengadaan DESC,
-       sl.id_pengadaan ASC,
-       sl.id_stok ASC`,
+       pb.id_pengadaan DESC`,
     [idLokasi]
   );
 
-  const uniqueBarangIds = new Set();
-  const itemMap = new Map();
+  // 5. Sesuaikan bentuk data dengan kebutuhan DaftarAsetLokasiView.
+  const daftarAset = asetRows.map((item) => ({
+    id_barang: Number(item.id_barang),
+    kode_barang: item.kode_barang,
+    nama_barang: item.nama_barang,
+    kategori: item.kategori,
+    id_pengadaan: Number(item.id_pengadaan),
+    tahun_pengadaan: Number(item.tahun_pengadaan),
+    total_unit: Number(item.total_unit),
+    kondisi: {
+      baik: Number(item.kondisi_baik),
+      rusak_ringan: Number(item.kondisi_rusak_ringan),
+      rusak_berat: Number(item.kondisi_rusak_berat),
+    },
+  }));
 
-  let totalUnit = 0;
-  let kondisiBaik = 0;
-  let kondisiRusakRingan = 0;
-  let kondisiRusakBerat = 0;
+  // 6. Hitung ringkasan inventaris lokasi.
+  const totalUnit = daftarAset.reduce(
+    (total, item) => total + item.total_unit,
+    0
+  );
 
-  for (const row of stokRows) {
-    const idBarang = Number(row.id_barang);
-    const idPengadaan = Number(row.id_pengadaan);
-    const jumlah = Number(row.jumlah ?? 0);
-    const kondisi = row.kondisi;
+  const kondisiBaik = daftarAset.reduce(
+    (total, item) => total + item.kondisi.baik,
+    0
+  );
 
-    uniqueBarangIds.add(idBarang);
-    totalUnit += jumlah;
+  const kondisiRusakRingan = daftarAset.reduce(
+    (total, item) => total + item.kondisi.rusak_ringan,
+    0
+  );
 
-    if (kondisi === "baik") {
-      kondisiBaik += jumlah;
-    } else if (kondisi === "rusak_ringan") {
-      kondisiRusakRingan += jumlah;
-    } else if (kondisi === "rusak_berat") {
-      kondisiRusakBerat += jumlah;
-    }
+  const kondisiRusakBerat = daftarAset.reduce(
+    (total, item) => total + item.kondisi.rusak_berat,
+    0
+  );
 
-    const groupKey = `${idBarang}-${idPengadaan}`;
-
-    if (!itemMap.has(groupKey)) {
-      itemMap.set(groupKey, {
-        id_barang: idBarang,
-        kode_barang: row.kode_barang,
-        nama_barang: row.nama_barang,
-        kategori: row.kategori,
-        id_pengadaan: idPengadaan,
-        tahun_pengadaan: Number(row.tahun_pengadaan),
-        total_unit: 0,
-        kondisi: {
-          baik: 0,
-          rusak_ringan: 0,
-          rusak_berat: 0,
-        },
-      });
-    }
-
-    const entry = itemMap.get(groupKey);
-    entry.total_unit += jumlah;
-
-    if (kondisi === "baik" || kondisi === "rusak_ringan" || kondisi === "rusak_berat") {
-      entry.kondisi[kondisi] += jumlah;
-    }
-  }
+  const jumlahJenisBarang = new Set(
+    daftarAset.map((item) => item.id_barang)
+  ).size;
 
   return {
     lokasi: {
-      id: Number(lokasi.id),
-      nama_lokasi: lokasi.nama_lokasi,
-      kategori: lokasi.kategori,
-      kategori_lainnya: lokasi.kategori_lainnya,
-      id_opname: lokasi.id_opname === null ? null : Number(lokasi.id_opname),
-      status_opname: lokasi.status_opname,
-      terakhir_opname: lokasi.terakhir_opname,
+      id: Number(lokasiDasar.id),
+      nama_lokasi: lokasiDasar.nama_lokasi,
+      kategori: lokasiDasar.kategori,
+      kategori_lainnya: lokasiDasar.kategori_lainnya,
+      id_opname: sesiTerakhir
+        ? Number(sesiTerakhir.id_opname)
+        : null,
+      status_opname: statusOpname,
+      terakhir_opname: riwayatRows[0]?.terakhir_opname ?? null,
     },
+
     ringkasan: {
-      jumlah_jenis_barang: uniqueBarangIds.size,
+      jumlah_jenis_barang: jumlahJenisBarang,
       total_unit: totalUnit,
       kondisi_baik: kondisiBaik,
-      kondisi_rusak_ringan: kondisiRusakRingan,
-      kondisi_rusak_berat: kondisiRusakBerat,
       kondisi_rusak_total: kondisiRusakRingan + kondisiRusakBerat,
     },
-    daftar_aset: Array.from(itemMap.values()),
+
+    daftar_aset: daftarAset,
   };
 };
 
