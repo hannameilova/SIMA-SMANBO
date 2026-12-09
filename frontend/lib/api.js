@@ -1,6 +1,20 @@
 import { clearSession, getToken, notifySessionExpired } from "./auth";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+export function getMediaUrl(path) {
+  if (!path) {
+    return null;
+  }
+
+  if (/^https?:\/\//i.test(path) || path.startsWith("blob:")) {
+    return path;
+  }
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${API_URL}${normalizedPath}`;
+}
 
 async function parseJsonSafe(response) {
   try {
@@ -12,8 +26,11 @@ async function parseJsonSafe(response) {
 
 export async function apiRequest(path, options = {}) {
   const token = options.token ?? getToken();
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
   const headers = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers || {}),
   };
 
@@ -68,5 +85,39 @@ export async function getCurrentUser(token) {
   return apiRequest("/auth/me", {
     method: "GET",
     token,
+  });
+}
+
+export async function updateProfileRequest({ nama, nip }) {
+  return apiRequest("/auth/profile", {
+    method: "PUT",
+    body: JSON.stringify({ nama, nip }),
+  });
+}
+
+export async function updateProfilePhotoRequest(file) {
+  const formData = new FormData();
+  formData.append("foto", file);
+
+  return apiRequest("/auth/profile/photo", {
+    method: "PUT",
+    body: formData,
+  });
+}
+
+export async function deleteProfilePhotoRequest() {
+  return apiRequest("/auth/profile/photo", {
+    method: "DELETE",
+  });
+}
+
+export async function changePasswordRequest({
+  currentPassword,
+  newPassword,
+  confirmPassword,
+}) {
+  return apiRequest("/auth/password", {
+    method: "PUT",
+    body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
   });
 }

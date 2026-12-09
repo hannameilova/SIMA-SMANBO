@@ -10,7 +10,7 @@ const getAllAset = async (search, kategori, lokasiId) => {
       b.nama_barang,
       b.kategori,
       COALESCE(SUM(sl.jumlah), 0) AS total_jumlah,
-      COUNT(DISTINCT sl.id_lokasi) AS total_lokasi,
+      COUNT(DISTINCT CASE WHEN sl.jumlah > 0 THEN sl.id_lokasi END) AS total_lokasi,
 
       (
         COALESCE(
@@ -43,6 +43,7 @@ const getAllAset = async (search, kategori, lokasiId) => {
 
     LEFT JOIN stok_lokasi sl
       ON sl.id_pengadaan = pb.id_pengadaan
+      AND sl.jumlah > 0
   `;
 
   // Filter lokasi
@@ -184,6 +185,7 @@ const getSummaryAset = async () => {
     LEFT JOIN stok_lokasi sl
       ON sl.id_pengadaan = pb.id_pengadaan
       AND sl.status_penggunaan = 'aktif'
+      AND sl.jumlah > 0
   `);
 
   const data = rows[0];

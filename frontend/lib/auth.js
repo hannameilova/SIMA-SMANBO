@@ -3,6 +3,7 @@ const USER_KEY = "sima_user";
 const REMEMBER_KEY = "sima_remember";
 
 export const SESSION_EXPIRED_EVENT = "sima:session-expired";
+export const USER_UPDATED_EVENT = "sima:user-updated";
 
 function canUseStorage() {
   return typeof window !== "undefined";
@@ -118,4 +119,37 @@ export function hasStoredSession() {
 export function isAuthenticated() {
   const token = getToken();
   return Boolean(token) && !isTokenExpired(token);
+}
+
+export function updateStoredSession({ token, user }) {
+  if (!canUseStorage()) {
+    return;
+  }
+
+  const useLocal = Boolean(localStorage.getItem(TOKEN_KEY)) || isRemembered();
+  const storage = useLocal ? localStorage : sessionStorage;
+
+  if (token) {
+    storage.setItem(TOKEN_KEY, token);
+  }
+
+  if (user) {
+    storage.setItem(USER_KEY, JSON.stringify(user));
+  }
+
+  window.dispatchEvent(new CustomEvent(USER_UPDATED_EVENT));
+}
+
+export function getUserInitials(nama) {
+  const cleaned = String(nama ?? "").trim();
+  if (!cleaned) {
+    return "U";
+  }
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 1) {
+    return words[0].charAt(0).toUpperCase();
+  }
+
+  return `${words[0].charAt(0)}${words[1].charAt(0)}`.toUpperCase();
 }

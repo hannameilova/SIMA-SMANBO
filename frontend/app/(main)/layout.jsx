@@ -6,12 +6,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   SESSION_EXPIRED_EVENT,
+  USER_UPDATED_EVENT,
   clearSession,
   getToken,
   getUser,
   hasStoredSession,
   isAuthenticated,
   isTokenExpired,
+  updateStoredSession,
 } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/api";
 import {
@@ -21,6 +23,7 @@ import {
   isRouteAllowedForRole,
 } from "@/lib/permissions";
 import AccessDeniedState from "@/components/AccessDeniedState";
+import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import {
   LayoutDashboard,
   Package,
@@ -124,10 +127,12 @@ function MainLayoutContent({ children }) {
 
     syncSessionUser();
     window.addEventListener("storage", syncSessionUser);
+    window.addEventListener(USER_UPDATED_EVENT, syncSessionUser);
     window.addEventListener(SESSION_EXPIRED_EVENT, redirectToSessionExpired);
 
     return () => {
       window.removeEventListener("storage", syncSessionUser);
+      window.removeEventListener(USER_UPDATED_EVENT, syncSessionUser);
       window.removeEventListener(
         SESSION_EXPIRED_EVENT,
         redirectToSessionExpired
@@ -141,9 +146,16 @@ function MainLayoutContent({ children }) {
 
     const controller = new AbortController();
 
-    getCurrentUser(getToken()).catch(() => {
-      // Penanganan 401 sudah dilakukan terpusat di apiRequest; abaikan error jaringan.
-    });
+    getCurrentUser(getToken())
+      .then((res) => {
+        if (res?.user) {
+          updateStoredSession({ user: res.user });
+          setUser(res.user);
+        }
+      })
+      .catch(() => {
+        // Penanganan 401 sudah dilakukan terpusat di apiRequest; abaikan error jaringan.
+      });
 
     return () => controller.abort();
   }, [ready, pathname]);
@@ -364,19 +376,28 @@ function MainLayoutContent({ children }) {
 
             {/* PROFIL */}
             <div className="flex shrink-0 items-center gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-                  {namaUser.charAt(0).toUpperCase()}
-                </div>
+              <Link
+                href="/edit-profil"
+                title="Edit Profil"
+                className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors hover:bg-slate-100"
+              >
+                <ProfileAvatar
+                  nama={namaUser}
+                  fotoProfil={user?.foto_profil}
+                  sizeClass="h-10 w-10"
+                  textClass="text-sm"
+                />
 
                 <div className="hidden sm:block">
-                  <p className="text-xs font-semibold">
+                  <p className="text-xs font-semibold text-slate-800">
                     {namaUser}
                   </p>
 
-                  <p className="mt-1 text-[10px] font-medium text-[#004AC6]">
+                  <p className="mt-0.5 text-[10px] font-medium text-[#004AC6]">
                     {roleUser}
                   </p>
                 </div>
+              </Link>
 
               {/* BUTTON LOGOUT */}
               <button
