@@ -26,3 +26,42 @@ textarea:focus {
   box-shadow: none !important;
   border-color: #2563eb !important;
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .kartu-inventaris-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: auto !important;
+  }
+
+  .kartu-inventaris-table thead {
+    display: table-header-group;
+  }
+
+  .kartu-inventaris-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .kartu-inventaris-ttd {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

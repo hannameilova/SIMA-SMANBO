@@ -308,10 +308,10 @@ function MainLayoutContent({ children }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
-      <div className="flex min-h-screen">
+    <div className="min-h-screen bg-slate-50 text-slate-800 print:min-h-0 print:bg-white">
+      <div className="flex min-h-screen print:block print:min-h-0">
         {/* SIDEBAR DESKTOP */}
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen print:hidden">
           {/* LOGO */}
           <Link
             href={defaultRoute}
@@ -351,9 +351,9 @@ function MainLayoutContent({ children }) {
         </aside>
 
         {/* AREA KANAN */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col print:block">
           {/* HEADER */}
-          <header className="sticky top-0 z-30 flex min-h-[88px] shrink-0 flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 md:px-8">
+          <header className="sticky top-0 z-30 flex min-h-[88px] shrink-0 flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 md:px-8 print:hidden">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {/* BUTTON MENU MOBILE */}
               <button
@@ -414,7 +414,7 @@ function MainLayoutContent({ children }) {
 
           {/* MENU MOBILE */}
           {mobileMenuOpen && (
-            <div className="fixed inset-0 top-[88px] z-40 bg-slate-900/40 backdrop-blur-[2px] lg:hidden">
+            <div className="fixed inset-0 top-[88px] z-40 bg-slate-900/40 backdrop-blur-[2px] lg:hidden print:hidden">
               {/* BACKDROP */}
               <button
                 type="button"

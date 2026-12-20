@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  FileText,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -121,6 +122,16 @@ export default function RingkasanSesiView({ idOpname }) {
     }
   }, [confirming, data, idOpname]);
 
+  const tombolEkspor = idValid ? (
+    <Link
+      href={`/stok-opname/${idOpname}/kartu-inventaris`}
+      className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-blue-600 bg-white px-4 text-xs font-semibold text-blue-600 shadow-sm transition-colors hover:bg-blue-50 sm:text-sm"
+    >
+      <FileText className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+      <span>Ekspor Hasil Stok Opname</span>
+    </Link>
+  ) : null;
+
   if (berhasil) {
     return (
       <div className="min-h-full bg-[#f7f9fc]">
@@ -128,6 +139,7 @@ export default function RingkasanSesiView({ idOpname }) {
           <StokOpnamePageHeader
             tahapAktif={3}
             subjudul="Tinjau seluruh hasil pemeriksaan fisik sebelum mengonfirmasi dan menyelesaikan sesi stok opname."
+            aksi={tombolEkspor}
           />
 
           <section className="mt-4 rounded-2xl border border-emerald-200 bg-white px-5 py-10 text-center shadow-sm sm:mt-5 sm:px-8 sm:py-12">
@@ -145,6 +157,16 @@ export default function RingkasanSesiView({ idOpname }) {
             </p>
 
             <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
+              {idValid && (
+                <Link
+                  href={`/stok-opname/${idOpname}/kartu-inventaris`}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-blue-600 bg-white px-4 text-xs font-bold text-blue-600 transition-colors hover:bg-blue-50 sm:text-sm"
+                >
+                  <FileText className="h-4 w-4 shrink-0" strokeWidth={1.9} />
+                  Ekspor Hasil Stok Opname
+                </Link>
+              )}
+
               <Link
                 href="/stok-opname"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white transition-colors hover:bg-blue-700 sm:text-sm"
@@ -176,6 +198,8 @@ export default function RingkasanSesiView({ idOpname }) {
         ? `-${formatAngka(Math.abs(selisihTotal))}`
         : "0";
 
+  const tampilAksiEkspor = idValid && !loading && !pesanError && Boolean(data);
+
   return (
     <div className="min-h-full bg-[#f7f9fc]">
       <div className="mx-auto w-full max-w-[1500px] px-3.5 py-5 sm:px-5 sm:py-6 md:px-6 lg:px-8 lg:py-7">
@@ -186,6 +210,7 @@ export default function RingkasanSesiView({ idOpname }) {
               ? "Berikut adalah hasil akhir pemeriksaan fisik stok opname pada ruangan ini."
               : "Tinjau seluruh hasil pemeriksaan fisik sebelum mengonfirmasi dan menyelesaikan sesi stok opname."
           }
+          aksi={tampilAksiEkspor ? tombolEkspor : null}
         />
 
         <div className="mt-4 space-y-4 sm:mt-5">
