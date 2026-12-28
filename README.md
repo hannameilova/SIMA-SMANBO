@@ -89,10 +89,9 @@ JWT_SECRET=ganti_dengan_secret_key_yang_kuat
 # Koneksi Database MySQL (opsi 1: parameter terpisah)
 DB_HOST=localhost
 DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=kata_sandi_mysql_anda
+DB_USER=
+DB_PASSWORD=
 DB_NAME=sima_db
-DB_POOL_LIMIT=5
 
 # Koneksi Database MySQL (opsi 2: URL koneksi Railway / cloud)
 # DATABASE_URL=mysql://user:password@host:port/database
@@ -101,7 +100,7 @@ DB_POOL_LIMIT=5
 ### 2. Frontend (`/frontend/.env.example` → `/frontend/.env.local`)
 ```env
 # URL Backend Express.js
-NEXT_PUBLIC_API_URL=http://localhost:3000
+NEXT_PUBLIC_API_URL=
 ```
 
 ---
