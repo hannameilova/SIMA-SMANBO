@@ -168,7 +168,7 @@ function TimePicker({
 
       {/* Dropdown picker */}
       {open && (
-        <div className="absolute right-0 top-full z-[60] mt-2 w-[240px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute left-0 top-full z-[60] mt-2 w-full max-w-[260px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:left-auto sm:right-0 sm:w-[240px]">
           {/* Header */}
           <div className="border-b border-slate-100 px-3 py-2.5">
             <p className="text-[11px] font-semibold text-slate-500">
@@ -296,18 +296,38 @@ function InfoRow({ label, value }) {
 }
 
 // Drawer Pengembalian
-export default function DrawerPengembalian({
-  open,
+export default function DrawerPengembalian(props) {
+  if (!props.open) return null;
+
+  return <DrawerPengembalianContent {...props} />;
+}
+
+const OPSI_KONDISI_PENGEMBALIAN = [
+  { value: "baik", label: "Baik" },
+  { value: "rusak_ringan", label: "Rusak Ringan" },
+  { value: "rusak_berat", label: "Rusak Berat" },
+];
+
+function DrawerPengembalianContent({
   onClose,
   daftarPeminjaman = [],
   transaksiAwal = null,
   onBerhasil,
 }) {
-  const [idPeminjaman, setIdPeminjaman] = useState("");
-  const [transaksiTerpilih, setTransaksiTerpilih] = useState(null);
+  const [idPeminjaman, setIdPeminjaman] = useState(() =>
+    transaksiAwal ? String(transaksiAwal.id_peminjaman) : ""
+  );
+  const [transaksiTerpilih, setTransaksiTerpilih] = useState(
+    () => transaksiAwal || null
+  );
 
-  const [tanggalPengembalian, setTanggalPengembalian] = useState("");
-  const [jamPengembalian, setJamPengembalian] = useState("");
+  const [tanggalPengembalian, setTanggalPengembalian] = useState(() =>
+    hariIniISO()
+  );
+  const [jamPengembalian, setJamPengembalian] = useState(() =>
+    formatInputWaktu(jamSekarang())
+  );
+  const [kondisiPengembalian, setKondisiPengembalian] = useState("baik");
 
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -317,43 +337,8 @@ export default function DrawerPengembalian({
   const [openDropdown, setOpenDropdown] = useState(false);
   const [queryDropdown, setQueryDropdown] = useState("");
 
-  // Set nilai awal ketika drawer dibuka
-  useEffect(() => {
-    if (!open) return;
-
-    setTanggalPengembalian(hariIniISO());
-    setJamPengembalian(formatInputWaktu(jamSekarang()));
-    setErrors({});
-    setSubmitError("");
-    setQueryDropdown("");
-
-    if (transaksiAwal) {
-      setIdPeminjaman(String(transaksiAwal.id_peminjaman));
-      setTransaksiTerpilih(transaksiAwal);
-    } else {
-      setIdPeminjaman("");
-      setTransaksiTerpilih(null);
-    }
-  }, [open, transaksiAwal]);
-
-  // Reset form ketika ditutup
-  useEffect(() => {
-    if (open) return;
-
-    setIdPeminjaman("");
-    setTransaksiTerpilih(null);
-    setTanggalPengembalian("");
-    setJamPengembalian("");
-    setErrors({});
-    setSubmitError("");
-    setQueryDropdown("");
-    setOpenDropdown(false);
-  }, [open]);
-
   // Escape key
   useEffect(() => {
-    if (!open) return;
-
     function onKey(e) {
       if (e.key === "Escape" && !submitting) {
         onClose();
@@ -363,7 +348,7 @@ export default function DrawerPengembalian({
     window.addEventListener("keydown", onKey);
 
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, onClose]);
+  }, [submitting, onClose]);
 
   // Tutup dropdown transaksi ketika klik di luar
   useEffect(() => {
@@ -379,8 +364,6 @@ export default function DrawerPengembalian({
 
     return () => document.removeEventListener("mousedown", handleClick);
   }, [openDropdown]);
-
-  if (!open) return null;
 
   // Filter daftar transaksi aktif
   const transaksiAktif = daftarPeminjaman.filter(
@@ -466,13 +449,17 @@ export default function DrawerPengembalian({
           });
 
           tglPinjamStr = wibFormatter.format(tglPinjamDate);
-          jamPinjamStr = wibTimeFormatter.format(tglPinjamDate);
+          jamPinjamStr = wibTimeFormatter
+            .format(tglPinjamDate)
+            .replace(/\./g, ":");
         } else {
           // Format MySQL YYYY-MM-DD HH:mm:ss
           const parts = String(tglPinjam).split(" ");
 
           tglPinjamStr = parts[0] || "";
-          jamPinjamStr = (parts[1] || "").substring(0, 5);
+          jamPinjamStr = (parts[1] || "")
+            .substring(0, 5)
+            .replace(/\./g, ":");
         }
 
         const waktuPinjam = `${tglPinjamStr} ${jamPinjamStr}`;
@@ -483,6 +470,26 @@ export default function DrawerPengembalian({
           e.jamPengembalian =
             "Waktu pengembalian harus setelah waktu peminjaman.";
         }
+      }
+    }
+
+    // Validasi waktu pengembalian tidak boleh di masa depan
+    if (
+      !e.tanggalPengembalian &&
+      !e.jamPengembalian &&
+      tanggalPengembalian &&
+      isFormatWaktuValid(jamPengembalian)
+    ) {
+      const waktuKembaliMs = new Date(
+        `${tanggalPengembalian}T${jamPengembalian}:00+07:00`
+      ).getTime();
+
+      if (
+        !Number.isNaN(waktuKembaliMs) &&
+        waktuKembaliMs > Date.now() + 5 * 60 * 1000
+      ) {
+        e.jamPengembalian =
+          "Waktu pengembalian tidak boleh melebihi waktu saat ini.";
       }
     }
 
@@ -505,6 +512,7 @@ export default function DrawerPengembalian({
         id_peminjaman: Number(idPeminjaman),
         tanggal_pengembalian: tanggalPengembalian,
         jam_pengembalian: jamPengembalian,
+        kondisi_pengembalian: kondisiPengembalian,
       };
 
       await createPengembalian(payload);
@@ -531,9 +539,14 @@ export default function DrawerPengembalian({
       />
 
       {/* Drawer */}
-      <div className="fixed right-0 top-0 z-50 flex h-screen w-full flex-col bg-white shadow-2xl sm:w-[560px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Catat Pengembalian Aset"
+        className="fixed right-0 top-0 z-50 flex h-dvh w-full flex-col bg-white shadow-2xl sm:w-[560px]"
+      >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
           <h2 className="text-sm font-bold text-slate-900">
             Catat Pengembalian Aset
           </h2>
@@ -551,7 +564,7 @@ export default function DrawerPengembalian({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           {/* Error submit */}
           {submitError && (
             <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
@@ -768,7 +781,7 @@ export default function DrawerPengembalian({
                 Waktu Pengembalian
               </h3>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel
                   label="Tanggal Pengembalian"
                   required
@@ -812,11 +825,37 @@ export default function DrawerPengembalian({
                 </FieldLabel>
               </div>
             </div>
+
+            {/* KONDISI BARANG SAAT DIKEMBALIKAN */}
+            <div className="mb-5">
+              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                Kondisi Fisik Saat Dikembalikan
+              </h3>
+
+              <FieldLabel label="Kondisi Barang" required>
+                <div className="grid grid-cols-3 gap-2">
+                  {OPSI_KONDISI_PENGEMBALIAN.map((opsi) => (
+                    <button
+                      key={opsi.value}
+                      type="button"
+                      onClick={() => setKondisiPengembalian(opsi.value)}
+                      className={`rounded-lg border px-1.5 py-2 text-[11px] font-semibold transition-colors sm:text-xs ${
+                        kondisiPengembalian === opsi.value
+                          ? "border-blue-600 bg-blue-600 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
+                      }`}
+                    >
+                      {opsi.label}
+                    </button>
+                  ))}
+                </div>
+              </FieldLabel>
+            </div>
           </form>
         </div>
 
         {/* Footer */}
-        <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-4">
+        <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex gap-3">
             <button
               type="button"

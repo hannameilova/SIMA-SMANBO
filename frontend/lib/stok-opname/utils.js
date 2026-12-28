@@ -26,6 +26,16 @@ export const OPSI_FILTER_STATUS = [
   { value: "sesuai", label: "Sesuai" },
 ];
 
+export function formatLabelKategoriBarang(kategori) {
+  if (!kategori || typeof kategori !== "string") return "Tanpa Kategori";
+  const key = kategori.trim().toLowerCase();
+  if (key === "habis_pakai") return "Habis Pakai";
+  if (key === "tidak_habis_pakai") return "Tidak Habis Pakai";
+  return kategori
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function jumlahKosong() {
   return {
     baik: 0,
@@ -108,14 +118,10 @@ export function buatDraftBarang(item) {
     totalJumlahFisik(jumlahSistem)
   );
 
-  // Barang yang belum diperiksa otomatis dimulai dari kondisi Baik
+  // Barang yang belum diperiksa dimulai dari distribusi kondisi sistem (tidak memaksa semua menjadi Baik) dan berstatus belum diperiksa
   const jumlahAwal = sudahDiperiksa
     ? normalisasiJumlah(kelompok.jumlah_fisik)
-    : {
-        baik: totalSistem,
-        rusak_ringan: 0,
-        rusak_berat: 0,
-      };
+    : { ...jumlahSistem };
 
   const catatanAwal = kelompok.catatan ?? "";
 
@@ -124,8 +130,8 @@ export function buatDraftBarang(item) {
     jumlah_fisik: { ...jumlahAwal },
     catatan: catatanAwal,
 
-    // Barang yang belum diperiksa langsung perlu disimpan
-    touched: !sudahDiperiksa,
+    // Hanya ditandai touched setelah benar-benar diperiksa/diubah oleh petugas
+    touched: false,
     saved: sudahDiperiksa,
 
     initial_jumlah_fisik: { ...jumlahAwal },

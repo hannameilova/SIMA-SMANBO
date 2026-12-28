@@ -19,7 +19,8 @@ const KATEGORI_OPTIONS = [
 
 function formatNama(value) {
   return value
-    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
     .split(" ")
     .map((word) => {
       if (!word) return "";
@@ -29,8 +30,9 @@ function formatNama(value) {
         .map((part) => {
           if (!part) return "";
 
-          if (/^[a-z]+\d+$/i.test(part)) {
-            return part.toUpperCase();
+          // Pertahankan kata/kode produk yang sudah ditulis dengan huruf kapital oleh pengguna (mis. EB-X600, HDMI, IPA, IPS, TU)
+          if (/[A-Z]/.test(part.slice(1)) || /^[A-Z0-9]+$/.test(part)) {
+            return part;
           }
 
           if (/^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)$/i.test(part)) {
@@ -233,9 +235,14 @@ function AssetDrawerContent({
       return;
     }
 
-    if (!/^[\p{L}][\p{L}\p{M}\p{N}\s-]*$/u.test(namaBarang)) {
+    if (!/\p{L}/u.test(namaBarang)) {
+      setError("Nama barang harus mengandung setidaknya satu huruf.");
+      return;
+    }
+
+    if (!/^[\p{L}\p{M}\p{N} .,/&()+-]+$/u.test(namaBarang)) {
       setError(
-        "Nama barang harus diawali huruf dan hanya boleh berisi huruf, angka, spasi, dan tanda strip (-)."
+        "Nama barang hanya boleh berisi huruf, angka, spasi, serta tanda baca standar (. , / & ( ) + -)."
       );
       return;
     }
@@ -267,10 +274,12 @@ function AssetDrawerContent({
 
     if (
       !Number.isInteger(tahunPengadaan) ||
-      tahunPengadaan < 1900 ||
+      tahunPengadaan < 1901 ||
       tahunPengadaan > tahunSekarang
     ) {
-      setError("Tahun pengadaan tidak valid.");
+      setError(
+        `Tahun pengadaan harus berupa tahun valid antara 1901 dan ${tahunSekarang}.`
+      );
       return;
     }
 
@@ -333,7 +342,7 @@ function AssetDrawerContent({
         aria-labelledby="asset-drawer-title"
         className="absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-white shadow-2xl"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
+        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-6 sm:py-4">
           <h2
             id="asset-drawer-title"
             className="text-base font-bold text-slate-900"
@@ -353,7 +362,7 @@ function AssetDrawerContent({
         </header>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-6">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-6">
             <section>
               <h3 className="text-sm font-semibold text-slate-900">
                 {isEdit ? "Informasi Dasar" : "Informasi Barang"}
@@ -407,7 +416,7 @@ function AssetDrawerContent({
                   value={nama}
                   onChange={(event) => {
                     const value = event.target.value
-                      .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "")
+                      .replace(/[^\p{L}\p{M}\p{N} .,/&()+-]/gu, "")
                       .replace(/\s+/g, " ")
                       .replace(/^\s+/, "");
 
@@ -415,7 +424,7 @@ function AssetDrawerContent({
                   }}
                   placeholder="Contoh: Proyektor Epson EB-X600"
                   minLength={2}
-                  maxLength={100}
+                  maxLength={150}
                   required
                   className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
@@ -464,7 +473,7 @@ function AssetDrawerContent({
                     value={tahun}
                     onChange={(event) => setTahun(event.target.value)}
                     placeholder={`Contoh: ${new Date().getFullYear()}`}
-                    min="1900"
+                    min="1901"
                     max={new Date().getFullYear()}
                     step="1"
                     required
@@ -720,12 +729,12 @@ function AssetDrawerContent({
             )}
           </div>
 
-          <footer className="flex shrink-0 justify-end gap-3 border-t border-slate-200 bg-white px-6 py-4">
+          <footer className="flex shrink-0 justify-end gap-2.5 border-t border-slate-200 bg-white px-4 py-3.5 sm:gap-3 sm:px-6 sm:py-4">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="flex-1 rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:flex-none sm:py-2"
             >
               Batal
             </button>
@@ -734,7 +743,7 @@ function AssetDrawerContent({
               disabled={
                 saving || (!isEdit && !distributionStats.isDistributionValid)
               }
-              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:py-2"
             >
               {saving
                 ? "Menyimpan..."

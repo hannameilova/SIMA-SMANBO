@@ -50,73 +50,39 @@ export async function getStokPerpindahan(idBarang, idLokasi, signal) {
 }
 
 /**
- * Mengambil lokasi yang memiliki stok aktif untuk barang tertentu.
- * Maksimal 5 request dijalankan secara bersamaan.
+ * Mengambil lokasi yang memiliki stok (aktif maupun nonaktif) untuk barang tertentu
+ * dalam satu permintaan API.
+ * Endpoint: GET /perpindahan-aset/lokasi-asal/:idBarang
  */
 export async function getLokasiAsalDenganStok(
   idBarang,
-  lokasiOptions = [],
+  _lokasiOptions = [],
   signal
 ) {
-  if (!idBarang || !Array.isArray(lokasiOptions) || lokasiOptions.length === 0) {
+  if (!idBarang) {
     return [];
   }
 
-  const hasil = new Array(lokasiOptions.length);
-  let indexBerikutnya = 0;
-  let requestError = null;
-
-  async function worker() {
-    while (!signal?.aborted && !requestError) {
-      const index = indexBerikutnya++;
-
-      if (index >= lokasiOptions.length) {
-        return;
-      }
-
-      const lokasi = lokasiOptions[index];
-
-      try {
-        const stokList = await getStokPerpindahan(
-          idBarang,
-          lokasi.id,
-          signal
-        );
-
-        const memilikiStok = stokList.some((stok) => {
-          const jumlah = Number(stok.jumlah || 0);
-          const status = String(
-            stok.status_penggunaan || "aktif"
-          ).toLowerCase();
-
-          return jumlah > 0 && status === "aktif";
-        });
-
-        if (memilikiStok) {
-          hasil[index] = lokasi;
-        }
-      } catch (error) {
-        requestError = error;
-        return;
-      }
+  const response = await apiRequest(
+    `/perpindahan-aset/lokasi-asal/${encodeURIComponent(idBarang)}`,
+    {
+      method: "GET",
+      signal,
     }
-  }
-
-  const jumlahWorker = Math.min(5, lokasiOptions.length);
-
-  await Promise.all(
-    Array.from({ length: jumlahWorker }, () => worker())
   );
 
-  if (requestError) {
-    throw requestError;
-  }
+  const rows = Array.isArray(response?.data) ? response.data : [];
 
-  if (signal?.aborted) {
-    return [];
-  }
-
-  return hasil.filter(Boolean);
+  return rows.map((row) => ({
+    id: Number(row.id_lokasi ?? row.id),
+    id_lokasi: Number(row.id_lokasi ?? row.id),
+    nama_lokasi: row.nama_lokasi,
+    kategori: row.kategori,
+    kategori_lainnya: row.kategori_lainnya,
+    total_stok: Number(row.total_stok || 0),
+    stok_aktif: Number(row.stok_aktif || 0),
+    stok_nonaktif: Number(row.stok_nonaktif || 0),
+  }));
 }
 
 /**

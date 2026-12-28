@@ -13,7 +13,7 @@ export default function PerpindahanAsetHeader({
   aksi = null,
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-start sm:gap-4">
       <div className="min-w-0">
         {breadcrumbs.length > 0 && (
           <nav
@@ -51,19 +51,23 @@ export default function PerpindahanAsetHeader({
         )}
 
         {judul && (
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:mt-1 sm:text-2xl lg:text-[28px]">
             {judul}
           </h1>
         )}
 
         {deskripsi && (
-          <p className="mt-1.5 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm sm:leading-6">
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:mt-1.5 sm:text-sm sm:leading-6">
             {deskripsi}
           </p>
         )}
       </div>
 
-      {aksi ? <div className="shrink-0">{aksi}</div> : null}
+      {aksi ? (
+        <div className="w-full shrink-0 sm:w-auto [&>*]:w-full [&>*]:justify-center sm:[&>*]:w-auto">
+          {aksi}
+        </div>
+      ) : null}
     </div>
   );
 }

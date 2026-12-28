@@ -42,11 +42,11 @@ export default function StokOpnameTerakhirCard({ stokOpname, namaAuditor }) {
   const jadwalBerikutnya = stokOpname?.jadwal_berikutnya ?? null;
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-6 shadow-xs">
+    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
       <div>
         {/* HEADER */}
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900 sm:text-base">
             Stok Opname Terakhir
           </h2>
           {sesi && (
@@ -80,17 +80,17 @@ export default function StokOpnameTerakhirCard({ stokOpname, namaAuditor }) {
               </span>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 sm:gap-3">
               <div>
                 <p className="text-[11px] text-slate-400">Waktu Pemeriksaan</p>
                 <p className="mt-0.5 font-semibold text-slate-800">
                   {formatWaktuWIB(sesi.tanggal_selesai || sesi.tanggal_mulai)}
                 </p>
               </div>
-              <div className="text-right">
+              <div className="sm:text-right">
                 <p className="text-[11px] text-slate-400">Auditor Sarpras</p>
                 <p className="mt-0.5 truncate font-semibold text-slate-800">
-                  {namaAuditor || "Wakasek Sarpras"}
+                  {sesi.nama_auditor || namaAuditor || "Wakasek Sarpras"}
                 </p>
               </div>
             </div>

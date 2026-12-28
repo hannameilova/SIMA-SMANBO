@@ -1,6 +1,33 @@
 
 const perpindahanAsetService = require("../services/perpindahanAset.service");
 
+// Mengambil daftar lokasi asal yang memiliki stok untuk suatu barang
+const getLokasiAsalUntukBarang = async (req, res) => {
+  try {
+    const idBarang = Number(req.params.idBarang);
+
+    if (!Number.isSafeInteger(idBarang) || idBarang <= 0) {
+      return res.status(400).json({
+        message: "ID barang tidak valid.",
+      });
+    }
+
+    const lokasi =
+      await perpindahanAsetService.getLokasiAsalUntukBarang(idBarang);
+
+    return res.status(200).json({
+      message: "Daftar lokasi asal berhasil diambil.",
+      data: lokasi,
+    });
+  } catch (error) {
+    console.error("Get lokasi asal perpindahan error:", error.message);
+
+    return res.status(500).json({
+      message: "Terjadi kesalahan pada server.",
+    });
+  }
+};
+
 // Mengambil rincian stok barang berdasarkan lokasi asal
 const getStokBarangUntukPerpindahan = async (req, res) => {
   try {
@@ -54,7 +81,7 @@ const createPerpindahanAset = async (req, res) => {
       alasan,
       keterangan,
       tandai_tidak_layak,
-    } = req.body;
+    } = req.body || {};
 
     // ID barang
     const idBarang = Number(id_barang);
@@ -213,6 +240,7 @@ const getDetailPerpindahanAset = async (req, res) => {
 };
 
 module.exports = {
+  getLokasiAsalUntukBarang,
   getStokBarangUntukPerpindahan,
   createPerpindahanAset,
   getAllPerpindahanAset,

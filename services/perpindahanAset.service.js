@@ -9,6 +9,75 @@ const buatError = (message, statusCode = 400) => {
   return error;
 };
 
+// Validasi tanggal kalender ketat YYYY-MM-DD
+const parseTanggalKalender = (value) => {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return null;
+  }
+
+  const [tahun, bulan, hari] = trimmed.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(tahun, bulan - 1, hari));
+
+  if (
+    utcDate.getUTCFullYear() !== tahun ||
+    utcDate.getUTCMonth() !== bulan - 1 ||
+    utcDate.getUTCDate() !== hari ||
+    tahun < 1901 ||
+    tahun > 2100
+  ) {
+    return null;
+  }
+
+  return trimmed;
+};
+
+// Mengambil daftar lokasi asal yang memiliki stok > 0 untuk suatu barang (aktif maupun nonaktif)
+const getLokasiAsalUntukBarang = async (idBarang) => {
+  const [rows] = await db.query(
+    `SELECT
+        l.id AS id_lokasi,
+        l.nama_lokasi,
+        l.kategori,
+        l.kategori_lainnya,
+        COALESCE(SUM(sl.jumlah), 0) AS total_stok,
+        COALESCE(
+          SUM(CASE WHEN sl.status_penggunaan = 'aktif' THEN sl.jumlah ELSE 0 END),
+          0
+        ) AS stok_aktif,
+        COALESCE(
+          SUM(CASE WHEN sl.status_penggunaan = 'nonaktif' THEN sl.jumlah ELSE 0 END),
+          0
+        ) AS stok_nonaktif
+     FROM stok_lokasi sl
+     INNER JOIN pengadaan_barang pb
+        ON pb.id_pengadaan = sl.id_pengadaan
+     INNER JOIN lokasi l
+        ON l.id = sl.id_lokasi
+     WHERE pb.id_barang = ?
+       AND sl.jumlah > 0
+     GROUP BY l.id, l.nama_lokasi, l.kategori, l.kategori_lainnya
+     HAVING SUM(sl.jumlah) > 0
+     ORDER BY l.nama_lokasi ASC`,
+    [idBarang]
+  );
+
+  return rows.map((row) => ({
+    id_lokasi: Number(row.id_lokasi),
+    nama_lokasi: row.nama_lokasi,
+    kategori: row.kategori,
+    kategori_lainnya: row.kategori_lainnya,
+    total_stok: Number(row.total_stok),
+    stok_aktif: Number(row.stok_aktif),
+    stok_nonaktif: Number(row.stok_nonaktif),
+  }));
+};
+
 // Mengambil rincian stok barang berdasarkan lokasi asal
 const getStokBarangUntukPerpindahan = async (
   idBarang,
@@ -91,13 +160,15 @@ const createPerpindahanAset = async ({
     throw buatError("Lokasi asal dan tujuan tidak boleh sama.");
   }
 
-  // 3. Validasi tanggal
-  if (
-    typeof tanggalPerpindahan !== "string" ||
-    Number.isNaN(Date.parse(tanggalPerpindahan))
-  ) {
-    throw buatError("Tanggal perpindahan tidak valid.");
+  // 3. Validasi tanggal kalender ketat YYYY-MM-DD
+  const tanggalBersih = parseTanggalKalender(tanggalPerpindahan);
+
+  if (!tanggalBersih) {
+    throw buatError(
+      "Tanggal perpindahan harus berformat YYYY-MM-DD dan merupakan tanggal kalender yang valid."
+    );
   }
+  tanggalPerpindahan = tanggalBersih;
 
   // 4. Validasi alasan
   const alasanValid = [
@@ -280,6 +351,63 @@ const createPerpindahanAset = async ({
       }
     }
 
+    // Validasi lintas modul: jangan izinkan penonaktifan stok yang sedang berstatus dipinjam
+    if (tandaiEfektif) {
+      let jumlahAktifDinonaktifkan = 0;
+      let jumlahBaikAktifDinonaktifkan = 0;
+
+      for (const item of rincianBersih) {
+        const stok = daftarStokAsal.get(item.idStok);
+        if (stok.status_penggunaan === "aktif") {
+          jumlahAktifDinonaktifkan += item.jumlah;
+          if (stok.kondisi === "baik") {
+            jumlahBaikAktifDinonaktifkan += item.jumlah;
+          }
+        }
+      }
+
+      if (jumlahAktifDinonaktifkan > 0) {
+        const [globalStokRows] = await connection.execute(
+          `SELECT
+              COALESCE(SUM(CASE WHEN sl.status_penggunaan = 'aktif' THEN sl.jumlah ELSE 0 END), 0) AS total_aktif,
+              COALESCE(SUM(CASE WHEN sl.status_penggunaan = 'aktif' AND sl.kondisi = 'baik' THEN sl.jumlah ELSE 0 END), 0) AS total_baik_aktif
+           FROM stok_lokasi sl
+           INNER JOIN pengadaan_barang pb
+              ON pb.id_pengadaan = sl.id_pengadaan
+           WHERE pb.id_barang = ?
+           FOR UPDATE`,
+          [idBarang]
+        );
+
+        const [pinjamRows] = await connection.execute(
+          `SELECT COALESCE(SUM(jumlah_pinjam), 0) AS total_dipinjam
+           FROM peminjaman
+           WHERE id_barang = ?
+             AND status = 'dipinjam'
+           FOR UPDATE`,
+          [idBarang]
+        );
+
+        const totalAktif = Number(globalStokRows[0]?.total_aktif || 0);
+        const totalBaikAktif = Number(globalStokRows[0]?.total_baik_aktif || 0);
+        const totalDipinjam = Number(pinjamRows[0]?.total_dipinjam || 0);
+
+        if (
+          totalDipinjam > 0 &&
+          (
+            totalAktif - jumlahAktifDinonaktifkan < totalDipinjam ||
+            (jumlahBaikAktifDinonaktifkan > 0 &&
+              totalBaikAktif - jumlahBaikAktifDinonaktifkan < totalDipinjam)
+          )
+        ) {
+          throw buatError(
+            `Stok tidak dapat dinonaktifkan karena ${totalDipinjam} unit aset ini sedang dalam status dipinjam.`,
+            409
+          );
+        }
+      }
+    }
+
     // 12. Hitung total stok sebelum perpindahan
     const jumlahAsalSebelum = stokTerkunci
       .filter(
@@ -358,10 +486,14 @@ const createPerpindahanAset = async ({
         );
       }
 
-      // Status stok di lokasi tujuan
+      // Status stok di lokasi tujuan:
+      // - Ke gudang dengan tandai tidak layak -> nonaktif
+      // - Keluar dari gudang menuju ruangan biasa -> diaktifkan kembali (aktif)
       const statusTujuan = tandaiEfektif
         ? "nonaktif"
-        : stokAsal.status_penggunaan;
+        : !tujuanGudang
+          ? "aktif"
+          : stokAsal.status_penggunaan;
 
       // Tambahkan stok tujuan.
       // Jika kombinasi stok sudah ada, jumlahnya ditambahkan.
@@ -628,6 +760,7 @@ const getDetailPerpindahanAset = async (idPerpindahan) => {
 };
 
 module.exports = {
+  getLokasiAsalUntukBarang,
   getStokBarangUntukPerpindahan,
   createPerpindahanAset,
   getAllPerpindahanAset,

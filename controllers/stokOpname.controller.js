@@ -147,7 +147,7 @@ const savePemeriksaan = async (req, res) => {
       });
     }
 
-    const { jumlah_fisik, catatan } = req.body;
+    const { jumlah_fisik, catatan } = req.body || {};
 
     // Validasi jumlah fisik
     const kondisiValid = [
@@ -351,9 +351,6 @@ const getAsetLokasi = async (req, res) => {
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil daftar aset lokasi.",
-      ...(process.env.NODE_ENV !== "production" && {
-        error: error.message,
-      }),
     });
   }
 };

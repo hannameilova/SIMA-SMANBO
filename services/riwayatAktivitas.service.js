@@ -1,13 +1,16 @@
 const db = require("../config/database");
+const { ensureLogTable } = require("./logAktivitas.service");
 
 /**
- * Riwayat aktivitas dari tabel yang sudah ada. Tidak ada tabel baru.
+ * Riwayat aktivitas mencakup transaksi inventaris dan log aktivitas sistem.
  *
- * perubahan_data  : penghapusan_data
- * stok_opname     : stok_opname
- * perpindahan_aset: perpindahan_aset
- * peminjaman      : peminjaman
- * pengembalian    : pengembalian
+ * perubahan_data    : penghapusan_data
+ * kelola_inventaris : log_aktivitas (tambah/ubah aset, pengadaan, tambah/ubah lokasi)
+ * autentikasi       : log_aktivitas (login pengguna)
+ * stok_opname       : stok_opname
+ * perpindahan_aset  : perpindahan_aset
+ * peminjaman        : peminjaman
+ * pengembalian      : pengembalian
  *
  * id aktivitas = `${jenis}:${id_sumber}`.
  * Amplop daftar: { items, pagination: { page, limit, total, total_pages } }.
@@ -15,6 +18,8 @@ const db = require("../config/database");
 
 const JENIS = [
   "perubahan_data",
+  "kelola_inventaris",
+  "autentikasi",
   "stok_opname",
   "perpindahan_aset",
   "peminjaman",
@@ -22,7 +27,7 @@ const JENIS = [
 ];
 
 const PAGE_BAWAAN = 1;
-const LIMIT_BAWAAN = 6;
+const LIMIT_BAWAAN = 5;
 const LIMIT_MAKS = 100;
 const PAGE_MAKS = 1000000;
 const PANJANG_CARI_MAKS = 100;
@@ -40,6 +45,12 @@ const NAMA =
 
 const PERAN =
   "CAST(%s AS CHAR(50) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
+
+const AKSI =
+  "CAST(%s AS CHAR(100) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
+
+const RINGKASAN =
+  "CAST(%s AS CHAR(800) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci";
 
 // Terjemahan nilai enum dan status database.
 const TERJEMAHAN_NILAI = {
@@ -78,8 +89,30 @@ const CABANG = {
       u.id AS id_user,
       ${NAMA.replace("%s", "h.nama_penghapus")} AS nama,
       ${PERAN.replace("%s", "u.role")} AS role,
+      ${AKSI.replace(
+        "%s",
+        "CASE WHEN h.jenis_data = 'lokasi' THEN 'Penghapusan Lokasi' ELSE 'Penghapusan Aset' END"
+      )} AS aksi,
+      ${RINGKASAN.replace(
+        "%s",
+        `CONCAT(
+          'Menghapus ',
+          h.jenis_data,
+          ' ',
+          h.nama_data,
+          IF(h.kode_data IS NOT NULL AND h.kode_data <> '', CONCAT(' (', h.kode_data, ')'), ''),
+          ' — Alasan: ',
+          CASE h.alasan
+            WHEN 'kesalahan_input' THEN 'Kesalahan input'
+            WHEN 'data_duplikat' THEN 'Data duplikat'
+            ELSE 'Lainnya'
+          END,
+          IF(h.keterangan IS NOT NULL AND h.keterangan <> '', CONCAT(' • ', h.keterangan), '')
+        )`
+      )} AS ringkasan,
       ${TEKS}
         'perubahan_data',
+        'penghapusan_data',
         h.jenis_data,
         h.kode_data,
         h.nama_data,
@@ -94,6 +127,57 @@ const CABANG = {
       ON u.nip = (h.nip_penghapus COLLATE utf8mb4_unicode_ci)
   `,
 
+  kelola_inventaris: `
+    SELECT
+      'kelola_inventaris' AS jenis,
+      la.id_log AS id_sumber,
+      la.created_at AS waktu,
+      la.id_user AS id_user,
+      ${NAMA.replace("%s", "COALESCE(u.nama, la.nama_user)")} AS nama,
+      ${PERAN.replace("%s", "COALESCE(u.role, la.role_user)")} AS role,
+      ${AKSI.replace("%s", "la.aksi")} AS aksi,
+      ${RINGKASAN.replace("%s", "la.ringkasan")} AS ringkasan,
+      ${TEKS}
+        'kelola_inventaris',
+        la.aksi,
+        la.kode_target,
+        la.nama_target,
+        la.ringkasan,
+        COALESCE(u.nama, la.nama_user),
+        COALESCE(u.role, la.role_user)
+      ${TEKS_AKHIR} AS teks_cari
+    FROM log_aktivitas la
+    LEFT JOIN users u
+      ON u.id = la.id_user
+    WHERE la.jenis = 'kelola_inventaris'
+  `,
+
+  autentikasi: `
+    SELECT
+      'autentikasi' AS jenis,
+      la.id_log AS id_sumber,
+      la.created_at AS waktu,
+      la.id_user AS id_user,
+      ${NAMA.replace("%s", "COALESCE(u.nama, la.nama_user)")} AS nama,
+      ${PERAN.replace("%s", "COALESCE(u.role, la.role_user)")} AS role,
+      ${AKSI.replace("%s", "la.aksi")} AS aksi,
+      ${RINGKASAN.replace("%s", "la.ringkasan")} AS ringkasan,
+      ${TEKS}
+        'autentikasi',
+        'login',
+        la.aksi,
+        la.kode_target,
+        la.nama_target,
+        la.ringkasan,
+        COALESCE(u.nama, la.nama_user),
+        COALESCE(u.role, la.role_user)
+      ${TEKS_AKHIR} AS teks_cari
+    FROM log_aktivitas la
+    LEFT JOIN users u
+      ON u.id = la.id_user
+    WHERE la.jenis = 'autentikasi'
+  `,
+
   stok_opname: `
     SELECT
       'stok_opname' AS jenis,
@@ -102,6 +186,17 @@ const CABANG = {
       so.id_user AS id_user,
       ${NAMA.replace("%s", "u.nama")} AS nama,
       ${PERAN.replace("%s", "u.role")} AS role,
+      ${AKSI.replace(
+        "%s",
+        "CASE WHEN so.status = 'selesai' THEN 'Stok Opname Selesai' ELSE 'Stok Opname Berlangsung' END"
+      )} AS aksi,
+      ${RINGKASAN.replace(
+        "%s",
+        `CASE
+          WHEN so.status = 'selesai' THEN CONCAT('Menyelesaikan pemeriksaan stok opname pada ruangan ', COALESCE(l.nama_lokasi, '-'))
+          ELSE CONCAT('Memulai sesi stok opname pada ruangan ', COALESCE(l.nama_lokasi, '-'))
+        END`
+      )} AS ringkasan,
       ${TEKS}
         'stok_opname',
         l.nama_lokasi,
@@ -120,10 +215,26 @@ const CABANG = {
     SELECT
       'perpindahan_aset' AS jenis,
       p.id_perpindahan AS id_sumber,
-      p.tanggal_perpindahan AS waktu,
+      p.created_at AS waktu,
       p.id_user AS id_user,
       ${NAMA.replace("%s", "u.nama")} AS nama,
       ${PERAN.replace("%s", "u.role")} AS role,
+      ${AKSI.replace("%s", "'Perpindahan Aset'")} AS aksi,
+      ${RINGKASAN.replace(
+        "%s",
+        `CONCAT(
+          'Memindahkan ',
+          p.jumlah_dipindahkan,
+          ' unit ',
+          COALESCE(b.nama_barang, 'aset'),
+          IF(b.kode_barang IS NOT NULL AND b.kode_barang <> '', CONCAT(' (', b.kode_barang, ')'), ''),
+          ' dari ',
+          COALESCE(la.nama_lokasi, '-'),
+          ' ke ',
+          COALESCE(lt.nama_lokasi, '-'),
+          IF(p.nomor_mutasi IS NOT NULL AND p.nomor_mutasi <> '', CONCAT(' • ', p.nomor_mutasi), '')
+        )`
+      )} AS ringkasan,
       ${TEKS}
         'perpindahan_aset',
         p.nomor_mutasi,
@@ -151,19 +262,33 @@ const CABANG = {
     SELECT
       'peminjaman' AS jenis,
       p.id_peminjaman AS id_sumber,
-      p.tanggal_pinjam AS waktu,
+      p.created_at AS waktu,
       p.id_user AS id_user,
       ${NAMA.replace("%s", "u.nama")} AS nama,
       ${PERAN.replace("%s", "u.role")} AS role,
+      ${AKSI.replace("%s", "'Peminjaman Aset'")} AS aksi,
+      ${RINGKASAN.replace(
+        "%s",
+        `CONCAT(
+          'Mencatat peminjaman ',
+          p.jumlah_pinjam,
+          ' unit ',
+          COALESCE(b.nama_barang, 'aset'),
+          IF(b.kode_barang IS NOT NULL AND b.kode_barang <> '', CONCAT(' (', b.kode_barang, ')'), ''),
+          ' oleh ',
+          p.nama_peminjam,
+          IF(l.nama_lokasi IS NOT NULL AND l.nama_lokasi <> '', CONCAT(' di ', l.nama_lokasi), '')
+        )`
+      )} AS ringkasan,
       ${TEKS}
         'peminjaman',
+        'dipinjam',
         p.kode_transaksi,
         p.nama_peminjam,
         p.kategori_peminjam,
         p.kategori_peminjam_lainnya,
         p.nomor_surat,
         p.keperluan,
-        p.status,
         b.kode_barang,
         b.nama_barang,
         l.nama_lokasi,
@@ -183,14 +308,31 @@ const CABANG = {
     SELECT
       'pengembalian' AS jenis,
       pg.id_pengembalian AS id_sumber,
-      pg.tanggal_pengembalian AS waktu,
+      pg.created_at AS waktu,
       pg.id_user AS id_user,
       ${NAMA.replace("%s", "u.nama")} AS nama,
       ${PERAN.replace("%s", "u.role")} AS role,
+      ${AKSI.replace("%s", "'Pengembalian Aset'")} AS aksi,
+      ${RINGKASAN.replace(
+        "%s",
+        `CONCAT(
+          'Mencatat pengembalian ',
+          COALESCE(p.jumlah_pinjam, 0),
+          ' unit ',
+          COALESCE(b.nama_barang, 'aset'),
+          IF(b.kode_barang IS NOT NULL AND b.kode_barang <> '', CONCAT(' (', b.kode_barang, ')'), ''),
+          ' dari ',
+          COALESCE(p.nama_peminjam, '-')
+        )`
+      )} AS ringkasan,
       ${TEKS}
         'pengembalian',
+        'dikembalikan',
         p.kode_transaksi,
         p.nama_peminjam,
+        p.kategori_peminjam,
+        p.kategori_peminjam_lainnya,
+        p.nomor_surat,
         p.keperluan,
         b.kode_barang,
         b.nama_barang,
@@ -226,6 +368,39 @@ const DETAIL_SQL = {
       waktu_penghapusan
     FROM penghapusan_data
     WHERE id_penghapusan = ?
+    LIMIT 1
+  `,
+
+  kelola_inventaris: `
+    SELECT
+      la.aksi,
+      la.kode_target,
+      la.nama_target,
+      la.ringkasan,
+      COALESCE(u.nama, la.nama_user) AS nama_petugas,
+      la.detail_json,
+      la.created_at
+    FROM log_aktivitas la
+    LEFT JOIN users u
+      ON u.id = la.id_user
+    WHERE la.id_log = ?
+      AND la.jenis = 'kelola_inventaris'
+    LIMIT 1
+  `,
+
+  autentikasi: `
+    SELECT
+      la.aksi,
+      la.kode_target AS nip,
+      la.nama_target AS nama_petugas,
+      COALESCE(u.role, la.role_user) AS peran,
+      la.ringkasan,
+      la.created_at
+    FROM log_aktivitas la
+    LEFT JOIN users u
+      ON u.id = la.id_user
+    WHERE la.id_log = ?
+      AND la.jenis = 'autentikasi'
     LIMIT 1
   `,
 
@@ -311,7 +486,11 @@ const DETAIL_SQL = {
     SELECT
       p.kode_transaksi,
       p.nama_peminjam,
+      p.kategori_peminjam,
+      p.kategori_peminjam_lainnya,
+      p.nomor_surat,
       p.keperluan,
+      p.jumlah_pinjam,
       b.kode_barang,
       b.nama_barang,
       l.nama_lokasi AS lokasi_penggunaan,
@@ -816,6 +995,8 @@ function petakanItem(baris) {
     waktu: formatWaktu(baris.waktu),
     nama: baris.nama ?? null,
     role: baris.role ?? null,
+    aksi: baris.aksi ?? null,
+    ringkasan: baris.ringkasan ?? null,
   };
 }
 
@@ -867,7 +1048,7 @@ function parseIdAktivitas(id) {
   }
 
   const cocok =
-    /^(perubahan_data|stok_opname|perpindahan_aset|peminjaman|pengembalian):([1-9]\d*)$/.exec(
+    /^(perubahan_data|kelola_inventaris|autentikasi|stok_opname|perpindahan_aset|peminjaman|pengembalian):([1-9]\d*)$/.exec(
       id.trim()
     );
 
@@ -897,11 +1078,28 @@ async function ambilBarisSumber(jenis, idSumber) {
 
   if (!baris) return null;
 
-  // Detail stok opname beserta nama barang dan hasil pemeriksaan.
+  if (jenis === "kelola_inventaris" && baris.detail_json) {
+    let parsedDetail = baris.detail_json;
+    if (typeof parsedDetail === "string") {
+      try {
+        parsedDetail = JSON.parse(parsedDetail);
+      } catch {
+        parsedDetail = null;
+      }
+    }
+    delete baris.detail_json;
+    if (parsedDetail && typeof parsedDetail === "object" && !Array.isArray(parsedDetail)) {
+      Object.assign(baris, parsedDetail);
+    }
+  }
+
+  // Detail stok opname dikelompokkan per (id_pengadaan, status_penggunaan) agar tidak terduplikasi per kondisi.
   if (jenis === "stok_opname") {
     const [items] = await db.query(
       `
         SELECT
+          sod.id_detail,
+          pb.id_pengadaan,
           b.kode_barang,
           b.nama_barang,
           b.kategori,
@@ -912,8 +1110,6 @@ async function ambilBarisSumber(jenis, idSumber) {
           sod.status_pemeriksaan,
           sod.catatan,
           sod.diperiksa_pada,
-          sl.jumlah AS jumlah_stok_saat_ini,
-          sl.kondisi AS kondisi_stok,
           sl.status_penggunaan,
 
           (
@@ -947,9 +1143,12 @@ async function ambilBarisSumber(jenis, idSumber) {
       [idSumber]
     );
 
-    baris.items = items.map((item) => {
-      let hasilKondisi = item.hasil_kondisi;
+    const grupMap = new Map();
 
+    for (const item of items) {
+      const kunciGrup = `${item.id_pengadaan || item.kode_barang}-${item.status_penggunaan || "aktif"}`;
+
+      let hasilKondisi = item.hasil_kondisi;
       if (typeof hasilKondisi === "string") {
         try {
           hasilKondisi = JSON.parse(hasilKondisi);
@@ -957,12 +1156,53 @@ async function ambilBarisSumber(jenis, idSumber) {
           hasilKondisi = [];
         }
       }
+      const daftarKondisi = Array.isArray(hasilKondisi) ? hasilKondisi : [];
 
-      return {
-        ...item,
-        hasil_kondisi: hasilKondisi || [],
-      };
-    });
+      if (!grupMap.has(kunciGrup)) {
+        const kategoriKey = String(item.kategori || "").toLowerCase();
+        const statusPakaiKey = String(item.status_penggunaan || "").toLowerCase();
+        const statusPeriksaKey = String(item.status_pemeriksaan || "").toLowerCase();
+
+        grupMap.set(kunciGrup, {
+          kode_barang: item.kode_barang,
+          nama_barang: item.nama_barang,
+          kategori: TERJEMAHAN_NILAI[kategoriKey] || item.kategori,
+          tahun_pengadaan: item.tahun_pengadaan,
+          nama_lokasi: item.nama_lokasi,
+          jumlah_sistem: 0,
+          status_penggunaan: TERJEMAHAN_NILAI[statusPakaiKey] || item.status_penggunaan,
+          status_pemeriksaan: TERJEMAHAN_NILAI[statusPeriksaKey] || item.status_pemeriksaan,
+          catatan: item.catatan || null,
+          diperiksa_pada: item.diperiksa_pada
+            ? formatTanggalWIB(item.diperiksa_pada)
+            : null,
+          hasil_kondisi: [],
+        });
+      }
+
+      const grup = grupMap.get(kunciGrup);
+      grup.jumlah_sistem += Number(item.jumlah_sistem || 0);
+
+      if (!grup.catatan && item.catatan) {
+        grup.catatan = item.catatan;
+      }
+
+      if (!grup.diperiksa_pada && item.diperiksa_pada) {
+        grup.diperiksa_pada = formatTanggalWIB(item.diperiksa_pada);
+      }
+
+      if (daftarKondisi.length > 0 && grup.hasil_kondisi.length === 0) {
+        grup.hasil_kondisi = daftarKondisi.map((k) => {
+          const kKey = String(k?.kondisi || "").toLowerCase();
+          return {
+            kondisi: TERJEMAHAN_NILAI[kKey] || k?.kondisi,
+            jumlah_fisik: Number(k?.jumlah_fisik ?? 0),
+          };
+        });
+      }
+    }
+
+    baris.daftar_barang = Array.from(grupMap.values());
   }
 
   return baris;
@@ -973,6 +1213,8 @@ async function ambilBarisSumber(jenis, idSumber) {
  * Filter daftar dan COUNT memakai sqlFrom yang sama.
  */
 async function getRiwayatAktivitas(params = {}) {
+  await ensureLogTable();
+
   const filter = bacaFilter(params);
   const { sqlFrom, nilai } = bangunDari(filter);
 
@@ -998,9 +1240,23 @@ async function getRiwayatAktivitas(params = {}) {
         waktu,
         id_user,
         nama,
-        role
+        role,
+        aksi,
+        ringkasan
       ${sqlFrom}
-      ORDER BY waktu DESC, jenis ASC, id_sumber DESC
+      ORDER BY
+        waktu DESC,
+        CASE jenis
+          WHEN 'pengembalian' THEN 1
+          WHEN 'perubahan_data' THEN 2
+          WHEN 'stok_opname' THEN 3
+          WHEN 'perpindahan_aset' THEN 4
+          WHEN 'peminjaman' THEN 5
+          WHEN 'kelola_inventaris' THEN 6
+          WHEN 'autentikasi' THEN 7
+          ELSE 8
+        END ASC,
+        id_sumber DESC
       LIMIT ? OFFSET ?
     `,
     [...nilai, filter.limit, filter.offset]
@@ -1023,6 +1279,8 @@ async function getRiwayatAktivitas(params = {}) {
  * Jenis hanya dipilih dari whitelist, id sumber sebagai parameter.
  */
 async function getDetailAktivitas(id) {
+  await ensureLogTable();
+
   const { jenis, idSumber } = parseIdAktivitas(id);
 
   const [rows] = await db.query(
@@ -1033,7 +1291,9 @@ async function getDetailAktivitas(id) {
         waktu,
         id_user,
         nama,
-        role
+        role,
+        aksi,
+        ringkasan
       FROM (${CABANG[jenis]}) aktivitas
       WHERE aktivitas.id_sumber = ?
       LIMIT 1

@@ -261,14 +261,14 @@ export default function AsetDetailView() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
+    <div className="mx-auto w-full max-w-[1500px] px-3.5 py-4 sm:p-6 md:p-8">
 
       {/* Tombol Kembali ke Master Inventaris */}
-      <div className="mb-4">
+      <div className="mb-3 sm:mb-4">
         <button
           type="button"
           onClick={() => router.push("/master-inventaris")}
-          className="mb-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600 sm:px-4 sm:py-3"
         >
           <ArrowLeft size={16} />
           Kembali ke Master Inventaris
@@ -276,11 +276,11 @@ export default function AsetDetailView() {
       </div>
 
       {/* Informasi Aset */}
-      <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900">
+      <h1 className="mt-3 break-words text-xl font-bold tracking-tight text-slate-900 sm:mt-4 sm:text-2xl md:text-3xl">
         {aset.nama_barang}
       </h1>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 sm:mt-3">
         <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold tracking-wide text-blue-700">
           {aset.kode_barang}
         </span>
@@ -296,83 +296,92 @@ export default function AsetDetailView() {
       </div>
 
       {/* Ringkasan Total Stok */}
-      <div className="mt-6 grid gap-4 rounded-xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:grid-cols-3">
-        <div className="px-4">
-          <p className="text-[10px] font-semibold tracking-wider text-slate-400">
+      <div className="mt-5 grid grid-cols-3 divide-x divide-slate-100 rounded-xl border border-slate-200 bg-white px-2 py-3.5 shadow-sm sm:mt-6 sm:px-4 sm:py-5">
+        <div className="px-2 sm:px-4">
+          <p className="text-[9px] font-semibold tracking-wider text-slate-400 sm:text-[10px]">
             TOTAL UNIT
           </p>
 
-          <p className="mt-2 text-2xl font-bold text-slate-900">
-            {aset.total_jumlah} {satuan}
+          <p className="mt-1.5 text-base font-bold text-slate-900 sm:mt-2 sm:text-2xl">
+            {aset.total_jumlah}{" "}
+            <span className="text-[11px] font-medium text-slate-400 sm:text-base">
+              {satuan}
+            </span>
           </p>
         </div>
 
-        <div className="border-slate-100 px-4 sm:border-l">
-          <p className="text-[10px] font-semibold tracking-wider text-emerald-600/80">
+        <div className="px-2 sm:px-4">
+          <p className="text-[9px] font-semibold tracking-wider text-emerald-600/80 sm:text-[10px]">
             STOK AKTIF
           </p>
 
-          <p className="mt-2 text-2xl font-bold text-emerald-600">
-            {formatAngka(totalAktif)} {satuan}
+          <p className="mt-1.5 text-base font-bold text-emerald-600 sm:mt-2 sm:text-2xl">
+            {formatAngka(totalAktif)}{" "}
+            <span className="text-[11px] font-medium text-emerald-600/70 sm:text-base">
+              {satuan}
+            </span>
           </p>
         </div>
 
-        <div className="border-slate-100 px-4 sm:border-l">
-          <p className="text-[10px] font-semibold tracking-wider text-blue-600/80">
-            STOK NONAKTIF
+        <div className="px-2 sm:px-4">
+          <p className="text-[9px] font-semibold tracking-wider text-blue-600/80 sm:text-[10px]">
+            NONAKTIF
           </p>
 
-          <p className="mt-2 text-2xl font-bold text-blue-600">
-            {formatAngka(totalNonaktif)} {satuan}
+          <p className="mt-1.5 text-base font-bold text-blue-600 sm:mt-2 sm:text-2xl">
+            {formatAngka(totalNonaktif)}{" "}
+            <span className="text-[11px] font-medium text-blue-600/70 sm:text-base">
+              {satuan}
+            </span>
           </p>
         </div>
       </div>
 
       {/* Ringkasan Kondisi */}
-      <section className="mt-8">
-        <h2 className="text-base font-bold text-slate-900">
+      <section className="mt-6 sm:mt-8">
+        <h2 className="text-sm font-bold text-slate-900 sm:text-base">
           Ringkasan Kondisi
         </h2>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div className="mt-3 grid grid-cols-3 gap-2.5 sm:mt-4 sm:gap-4">
 
           {/* Baik */}
-          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-[10px] font-semibold tracking-wider text-slate-400">
+          <article className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+            <p className="text-[9px] font-semibold tracking-wider text-slate-400 sm:text-[10px]">
               BAIK
             </p>
 
-            <p className="mt-3 text-3xl font-bold text-slate-900">
+            <p className="mt-2 text-xl font-bold text-slate-900 sm:mt-3 sm:text-3xl">
               {formatAngka(ringkasanKondisi.baik)}
-              <span className="ml-1 text-sm font-medium text-slate-400">
+              <span className="ml-1 text-[11px] font-medium text-slate-400 sm:text-sm">
                 {satuan}
               </span>
             </p>
           </article>
 
           {/* Rusak Ringan */}
-          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-[10px] font-semibold tracking-wider text-slate-400">
-              RUSAK RINGAN
+          <article className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+            <p className="text-[9px] font-semibold tracking-wider text-slate-400 sm:text-[10px]">
+              R. RINGAN
             </p>
 
-            <p className="mt-3 text-3xl font-bold text-amber-500">
+            <p className="mt-2 text-xl font-bold text-amber-500 sm:mt-3 sm:text-3xl">
               {formatAngka(ringkasanKondisi.rusak_ringan)}
-              <span className="ml-1 text-sm font-medium text-slate-400">
+              <span className="ml-1 text-[11px] font-medium text-slate-400 sm:text-sm">
                 {satuan}
               </span>
             </p>
           </article>
 
           {/* Rusak Berat */}
-          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-[10px] font-semibold tracking-wider text-slate-400">
-              RUSAK BERAT
+          <article className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+            <p className="text-[9px] font-semibold tracking-wider text-slate-400 sm:text-[10px]">
+              R. BERAT
             </p>
 
-            <p className="mt-3 text-3xl font-bold text-rose-500">
+            <p className="mt-2 text-xl font-bold text-rose-500 sm:mt-3 sm:text-3xl">
               {formatAngka(ringkasanKondisi.rusak_berat)}
-              <span className="ml-1 text-sm font-medium text-slate-400">
+              <span className="ml-1 text-[11px] font-medium text-slate-400 sm:text-sm">
                 {satuan}
               </span>
             </p>
@@ -382,16 +391,16 @@ export default function AsetDetailView() {
       </section>
 
       {/* Rincian Tahun Pengadaan */}
-      <section className="mt-10">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900">
+      <section className="mt-8 sm:mt-10">
+        <div className="flex flex-col items-stretch justify-between gap-2.5 sm:flex-row sm:items-center">
+          <h2 className="text-sm font-bold text-slate-900 sm:text-base">
             Rincian Tahun Pengadaan
           </h2>
 
           <button
             type="button"
             onClick={() => setShowTambahPengadaan(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:py-2 sm:text-sm"
           >
             <Plus size={16} strokeWidth={2.5} />
             Tambah Pengadaan
@@ -421,7 +430,44 @@ export default function AsetDetailView() {
                     {pengadaan.tahun_pengadaan}
                   </p>
 
-                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                  {/* Kartu Mobile */}
+                  <div className="space-y-2.5 sm:hidden">
+                    {grouped.map((row) => (
+                      <div
+                        key={row.id_lokasi}
+                        className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-800">
+                            <Building2 size={15} className="shrink-0 text-slate-400" />
+                            <span className="truncate">{row.nama_lokasi}</span>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-800">
+                            {row.jumlah} {satuan}
+                          </span>
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {Object.entries(row.kondisi)
+                            .filter(([, count]) => count > 0)
+                            .map(([kunci, count]) => (
+                              <span
+                                key={kunci}
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${KONDISI_STYLE[kunci]}`}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${KONDISI_DOT[kunci]}`}
+                                />
+                                {KONDISI_LABEL[kunci]} {count}
+                              </span>
+                            ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Tabel Tablet & Desktop */}
+                  <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:block">
                     <table className="w-full text-left">
                       <thead className="bg-slate-50">
                         <tr>
@@ -496,12 +542,12 @@ export default function AsetDetailView() {
 
       {/* Modal Tambah Pengadaan */}
       {showTambahPengadaan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3.5 sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="judul-tambah-pengadaan"
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>

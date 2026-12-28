@@ -1,10 +1,9 @@
-"use client";
-
-import { use } from "react";
 import DetailPeminjamanView from "@/components/peminjaman/DetailPeminjamanView";
 
-export default function DetailPeminjamanPage({ params }) {
-  const { id } = use(params);
+export const instant = false;
+
+export default async function DetailPeminjamanPage({ params }) {
+  const { id } = await params;
 
   return <DetailPeminjamanView idPeminjaman={id} />;
 }

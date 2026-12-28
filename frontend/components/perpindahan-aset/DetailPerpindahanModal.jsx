@@ -103,16 +103,16 @@ function DetailPerpindahanDialog({ idPerpindahan, onClose }) {
         aria-label="Tutup modal detail"
       />
 
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div className="relative z-10 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         {/* Header Modal */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600 sm:text-[11px]">
               Detail Transaksi Mutasi
             </p>
             <h2
               id="detail-perpindahan-title"
-              className="mt-0.5 text-lg font-bold text-slate-900"
+              className="mt-0.5 break-all text-sm font-bold text-slate-900 sm:text-lg"
             >
               {detail?.nomor_mutasi || "Memuat rincian perpindahan..."}
             </h2>
@@ -129,7 +129,7 @@ function DetailPerpindahanDialog({ idPerpindahan, onClose }) {
         </div>
 
         {/* Isi Modal */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {loading ? (
             <div className="space-y-4">
               <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
@@ -266,7 +266,59 @@ function DetailPerpindahanDialog({ idPerpindahan, onClose }) {
                     Tidak ada rincian stok yang tercatat.
                   </p>
                 ) : (
-                  <div className="mt-2.5 overflow-x-auto rounded-xl border border-slate-200">
+                  <>
+                    {/* Kartu Rincian Stok Mobile */}
+                    <div className="mt-2.5 space-y-2 sm:hidden">
+                      {detail.rincian_stok.map((row) => {
+                        const kondisi = infoKondisi(row.kondisi);
+                        const statusAsal = infoStatusPenggunaan(
+                          row.status_penggunaan_asal
+                        );
+                        const statusTujuan = infoStatusPenggunaan(
+                          row.status_penggunaan_tujuan
+                        );
+
+                        return (
+                          <div
+                            key={row.id_detail}
+                            className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-slate-800">
+                                Tahun {row.tahun_pengadaan}
+                              </span>
+                              <span className="font-bold text-blue-700">
+                                {formatAngka(row.jumlah_dipindahkan)} Unit
+                              </span>
+                            </div>
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${kondisi.badgeClass}`}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${kondisi.dotClass}`}
+                                />
+                                {kondisi.label}
+                              </span>
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusAsal.badgeClass}`}
+                              >
+                                {statusAsal.label}
+                              </span>
+                              <ArrowRight size={12} className="text-slate-400" />
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusTujuan.badgeClass}`}
+                              >
+                                {statusTujuan.label}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Tabel Rincian Stok Tablet & Desktop */}
+                    <div className="mt-2.5 hidden overflow-x-auto rounded-xl border border-slate-200 sm:block">
                     <table className="w-full min-w-[520px] text-left text-xs">
                       <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
@@ -335,6 +387,7 @@ function DetailPerpindahanDialog({ idPerpindahan, onClose }) {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
               </div>
             </div>
@@ -342,11 +395,11 @@ function DetailPerpindahanDialog({ idPerpindahan, onClose }) {
         </div>
 
         {/* Footer Modal */}
-        <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:px-6">
+        <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6 sm:py-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+            className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 sm:w-auto"
           >
             Tutup
           </button>

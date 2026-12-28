@@ -11,7 +11,8 @@ const CATEGORIES = [
 
 function formatNama(value) {
   return value
-    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
     .split(" ")
     .map((word) => {
       if (!word) return "";
@@ -21,8 +22,9 @@ function formatNama(value) {
         .map((part) => {
           if (!part) return "";
 
-          if (/^[a-z]+\d+$/i.test(part)) {
-            return part.toUpperCase();
+          // Pertahankan singkatan kapital seperti IPA, IPS, TU, UKS, OSIS
+          if (/[A-Z]/.test(part.slice(1)) || /^[A-Z0-9]+$/.test(part)) {
+            return part;
           }
 
           if (/^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv)$/i.test(part)) {
@@ -36,40 +38,28 @@ function formatNama(value) {
     .join(" ");
 }
 
-export default function LocationDrawer({
-  open,
+function LocationDrawerContent({
   mode = "create",
   initialData = null,
   onClose,
   onSave,
   saving = false,
 }) {
-  const [nama, setNama] = useState("");
-  const [kategori, setKategori] = useState("");
-  const [kategoriLainnya, setKategoriLainnya] = useState("");
+  const [nama, setNama] = useState(() => initialData?.nama_lokasi || "");
+  const [kategori, setKategori] = useState(() => initialData?.kategori || "");
+  const [kategoriLainnya, setKategoriLainnya] = useState(
+    () => initialData?.kategori_lainnya || ""
+  );
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!open) return;
-
-    setNama(initialData?.nama_lokasi || "");
-    setKategori(initialData?.kategori || "");
-    setKategoriLainnya(initialData?.kategori_lainnya || "");
-    setError("");
-  }, [open, initialData]);
-
-  useEffect(() => {
-    if (!open) return;
-
     function handleEscape(event) {
       if (event.key === "Escape" && !saving) onClose();
     }
 
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [open, saving, onClose]);
-
-  if (!open) return null;
+  }, [saving, onClose]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -132,7 +122,7 @@ export default function LocationDrawer({
         aria-labelledby="location-drawer-title"
         className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-2xl"
       >
-        <header className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
+        <header className="flex items-center justify-between border-b border-slate-200 px-4 py-4 sm:px-6 sm:py-5">
           <h2
             id="location-drawer-title"
             className="text-base font-bold text-slate-900"
@@ -152,7 +142,7 @@ export default function LocationDrawer({
         </header>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-6">
             <div>
               <label
                 htmlFor="nama-lokasi"
@@ -237,12 +227,12 @@ export default function LocationDrawer({
             )}
           </div>
 
-          <footer className="flex justify-end gap-3 border-t border-slate-200 p-5">
+          <footer className="flex justify-end gap-2.5 border-t border-slate-200 p-4 sm:gap-3 sm:p-5">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="flex-1 rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:flex-none sm:text-sm"
             >
               Batal
             </button>
@@ -250,7 +240,7 @@ export default function LocationDrawer({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
+              className="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60 sm:flex-none sm:text-sm"
             >
               {saving
                 ? "Menyimpan..."
@@ -263,4 +253,10 @@ export default function LocationDrawer({
       </aside>
     </div>
   );
+}
+
+export default function LocationDrawer({ open, ...props }) {
+  if (!open) return null;
+  const drawerKey = `${props.mode || "create"}-${props.initialData?.id ?? "new"}`;
+  return <LocationDrawerContent key={drawerKey} {...props} />;
 }

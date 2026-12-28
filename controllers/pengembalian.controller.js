@@ -25,11 +25,14 @@ const createPengembalianController = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Error createPengembalian:", error);
+        console.error("Error createPengembalian:", error.message);
 
-        return res.status(400).json({
-            message: error.message ||
-                "Terjadi kesalahan saat mencatat pengembalian.",
+        const statusCode = error.statusCode || 500;
+
+        return res.status(statusCode).json({
+            message: error.statusCode
+                ? error.message
+                : "Terjadi kesalahan saat mencatat pengembalian.",
         });
     }
 };

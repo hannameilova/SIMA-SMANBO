@@ -40,7 +40,7 @@ export default function LokasiSearchFilterBar({
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Cari nama ruangan..."
-            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 [&::-webkit-search-cancel-button]:hidden"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-10 text-xs text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
           />
           {search && (
             <button
@@ -63,7 +63,7 @@ export default function LokasiSearchFilterBar({
               id="filter-kategori-opname"
               value={selectedKategori}
               onChange={(event) => onKategoriChange(event.target.value)}
-              className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm font-medium text-slate-600 outline-none transition-colors focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-xs font-medium text-slate-600 outline-none transition-colors focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:h-11 sm:text-sm"
             >
               <option value="">Semua Kategori</option>
               {kategoriOptions.map((kategori) => (
@@ -93,7 +93,7 @@ export default function LokasiSearchFilterBar({
               role="tab"
               aria-selected={aktif}
               onClick={() => onTabChange(tab.value)}
-              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors sm:px-3.5 sm:py-2 sm:text-xs ${
                 aktif
                   ? "bg-blue-600 text-white shadow-sm"
                   : "border border-slate-200/80 bg-slate-50 text-slate-600 hover:bg-slate-100"

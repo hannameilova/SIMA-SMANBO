@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Info, Search, SlidersHorizontal, X } from "lucide-react";
 import PerpindahanAsetHeader from "@/components/perpindahan-aset/PerpindahanAsetHeader";
 import AktivitasCard from "@/components/riwayat-aktivitas/AktivitasCard";
-import DetailAktivitasDrawer from "@/components/riwayat-aktivitas/DetailAktivitasDrawer";
 import FilterAktivitasDrawer from "@/components/riwayat-aktivitas/FilterAktivitasDrawer";
 import { JENIS_AKTIVITAS } from "@/lib/riwayat-aktivitas/data";
 import {
@@ -63,7 +62,6 @@ export default function RiwayatAktivitasView() {
   const [terapan, setTerapan] = useState(() => filterKosong());
   const [draf, setDraf] = useState(() => filterKosong());
   const [drawer, setDrawer] = useState(null);
-  const [aktivitasDipilih, setAktivitasDipilih] = useState(null);
   const [halaman, setHalaman] = useState(1);
   const [pageSize, setPageSize] = useState(UKURAN_HALAMAN);
 
@@ -91,23 +89,30 @@ export default function RiwayatAktivitasView() {
   useEffect(() => {
     const controller = new AbortController();
 
-    setLoadingPengguna(true);
-    setGalatPengguna("");
+    async function muatPengguna() {
+      setLoadingPengguna(true);
+      setGalatPengguna("");
 
-    getPenggunaFilter(controller.signal)
-      .then((data) => setPengguna(data))
-      .catch((error) => {
-        if (error?.name === "AbortError") return;
+      try {
+        const data = await getPenggunaFilter(controller.signal);
+
+        if (!controller.signal.aborted) {
+          setPengguna(data);
+        }
+      } catch (error) {
+        if (controller.signal.aborted || error?.name === "AbortError") return;
 
         setGalatPengguna(
           error?.message || "Daftar pengguna gagal dimuat."
         );
-      })
-      .finally(() => {
+      } finally {
         if (!controller.signal.aborted) {
           setLoadingPengguna(false);
         }
-      });
+      }
+    }
+
+    muatPengguna();
 
     return () => controller.abort();
   }, [percobaanPengguna]);
@@ -116,44 +121,49 @@ export default function RiwayatAktivitasView() {
   useEffect(() => {
     const controller = new AbortController();
 
-    setLoading(true);
-    setGalat("");
+    async function muatRiwayat() {
+      setLoading(true);
+      setGalat("");
 
-    const timer = setTimeout(() => {
-      getRiwayatAktivitas({
-        search: kueri,
-        jenis: terapan.jenis,
-        pengguna: terapan.penggunaId,
-        dari: terapan.dari,
-        sampai: terapan.sampai,
-        page: halaman,
-        limit: pageSize,
-        signal: controller.signal,
-      })
-        .then((response) => {
+      try {
+        const response = await getRiwayatAktivitas({
+          search: kueri,
+          jenis: terapan.jenis,
+          pengguna: terapan.penggunaId,
+          dari: terapan.dari,
+          sampai: terapan.sampai,
+          page: halaman,
+          limit: pageSize,
+          signal: controller.signal,
+        });
+
+        if (!controller.signal.aborted) {
           setAktivitas(response.items);
           setPagination(response.pagination);
-        })
-        .catch((error) => {
-          if (error?.name === "AbortError") return;
+        }
+      } catch (error) {
+        if (controller.signal.aborted || error?.name === "AbortError") return;
 
-          setGalat(
-            error?.message || "Riwayat aktivitas gagal dimuat."
-          );
+        setGalat(
+          error?.message || "Riwayat aktivitas gagal dimuat."
+        );
 
-          setAktivitas([]);
+        setAktivitas([]);
 
-          setPagination((prev) => ({
-            ...prev,
-            total: 0,
-            total_pages: 0,
-          }));
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setLoading(false);
-          }
-        });
+        setPagination((prev) => ({
+          ...prev,
+          total: 0,
+          total_pages: 0,
+        }));
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    const timer = setTimeout(() => {
+      muatRiwayat();
     }, kueri ? 350 : 0);
 
     return () => {
@@ -195,7 +205,6 @@ export default function RiwayatAktivitasView() {
 
   function bukaFilter() {
     setDraf(salinFilter(terapan));
-    setAktivitasDipilih(null);
     setDrawer("filter");
   }
 
@@ -253,7 +262,7 @@ export default function RiwayatAktivitasView() {
 
   return (
     <div className="min-h-full bg-[#f5f7fb]">
-      <div className="mx-auto w-full max-w-[1500px] px-4 py-6 md:px-8 md:py-7">
+      <div className="mx-auto w-full max-w-[1500px] px-3.5 py-4 sm:px-5 sm:py-6 md:px-8 md:py-7">
         {/* HEADER */}
         <PerpindahanAsetHeader
           judul="Riwayat Aktivitas"
@@ -261,7 +270,7 @@ export default function RiwayatAktivitasView() {
         />
 
         {/* SEARCH DAN FILTER */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="mt-4 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:items-center sm:gap-3">
           <div className="relative min-w-0 flex-1">
             <Search
               size={16}
@@ -276,7 +285,7 @@ export default function RiwayatAktivitasView() {
                 setHalaman(1);
               }}
               placeholder="Cari aktivitas, barang, ID, atau nama pengguna..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-700 placeholder:text-slate-400"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-xs text-slate-700 placeholder:text-slate-400 sm:h-11 sm:text-sm"
               aria-label="Cari aktivitas"
             />
           </div>
@@ -284,7 +293,7 @@ export default function RiwayatAktivitasView() {
           <button
             type="button"
             onClick={bukaFilter}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-medium text-slate-700 transition hover:bg-slate-50 sm:h-11 sm:text-sm"
             aria-expanded={drawer === "filter"}
           >
             <SlidersHorizontal size={16} />
@@ -334,12 +343,12 @@ export default function RiwayatAktivitasView() {
         )}
 
         {/* JUDUL RIWAYAT */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-slate-900">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 sm:mt-8 sm:gap-3">
+          <h2 className="text-sm font-bold text-slate-900 sm:text-base">
             Riwayat Aktivitas Terkini
           </h2>
 
-          <span className="rounded-full border border-slate-100 bg-white px-3 py-1 text-xs text-slate-500">
+          <span className="rounded-full border border-slate-100 bg-white px-2.5 py-1 text-[11px] text-slate-500 sm:px-3 sm:text-xs">
             Menampilkan {aktivitas.length} dari{" "}
             {pagination.total.toLocaleString("id-ID")} aktivitas
           </span>
@@ -421,10 +430,6 @@ export default function RiwayatAktivitasView() {
                         indeks === 0 &&
                         kelompok === grup[0]
                       }
-                      onPilih={(pilihan) => {
-                        setAktivitasDipilih(pilihan);
-                        setDrawer("detail");
-                      }}
                     />
                   ))}
                 </div>
@@ -549,17 +554,6 @@ export default function RiwayatAktivitasView() {
           onTutup={() => setDrawer(null)}
           onReset={resetFilter}
           onTerapkan={terapkanFilter}
-        />
-      )}
-
-      {/* DRAWER DETAIL */}
-      {drawer === "detail" && aktivitasDipilih && (
-        <DetailAktivitasDrawer
-          aktivitas={aktivitasDipilih}
-          onTutup={() => {
-            setDrawer(null);
-            setAktivitasDipilih(null);
-          }}
         />
       )}
     </div>

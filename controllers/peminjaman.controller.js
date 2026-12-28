@@ -1,8 +1,52 @@
 const {
+    getAsetUntukPeminjaman,
+    getLokasiUntukPeminjaman,
     getAllPeminjaman,
     getPeminjamanById,
     createPeminjaman
 } = require("../services/peminjaman.service");
+
+// ==========================================
+// GET: Mengambil daftar aset untuk form peminjaman
+// ==========================================
+
+const getAsetUntukPeminjamanController = async (req, res) => {
+    try {
+        const data = await getAsetUntukPeminjaman();
+
+        return res.status(200).json({
+            message: "Data aset berhasil diambil.",
+            data,
+        });
+    } catch (error) {
+        console.error("Error getAsetUntukPeminjaman:", error.message);
+
+        return res.status(500).json({
+            message: "Terjadi kesalahan saat mengambil daftar aset peminjaman.",
+        });
+    }
+};
+
+// ==========================================
+// GET: Mengambil daftar lokasi untuk form peminjaman
+// ==========================================
+
+const getLokasiUntukPeminjamanController = async (req, res) => {
+    try {
+        const data = await getLokasiUntukPeminjaman();
+
+        return res.status(200).json({
+            message: "Data lokasi berhasil diambil.",
+            data,
+        });
+    } catch (error) {
+        console.error("Error getLokasiUntukPeminjaman:", error.message);
+
+        return res.status(500).json({
+            message: "Terjadi kesalahan saat mengambil daftar lokasi peminjaman.",
+        });
+    }
+};
 
 // ==========================================
 // GET: Mengambil seluruh data peminjaman
@@ -33,10 +77,17 @@ const getAllPeminjamanController = async (req, res) => {
 
 const getPeminjamanByIdController = async (req, res) => {
     try {
-        const id = Number(req.params.id);
+        const rawId = String(req.params.id || "").trim();
 
-        // Validasi ID
-        if (!Number.isInteger(id) || id <= 0) {
+        if (!/^[1-9]\d*$/.test(rawId)) {
+            return res.status(400).json({
+                message: "ID peminjaman tidak valid."
+            });
+        }
+
+        const id = Number(rawId);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
             return res.status(400).json({
                 message: "ID peminjaman tidak valid."
             });
@@ -93,14 +144,12 @@ const createPeminjamanController = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Error createPeminjaman:", error);
+        console.error("Error createPeminjaman:", error.message);
 
-        // Error validasi dari service
-        // Error database memiliki error.code
-        const statusCode = error.code ? 500 : 400;
+        const statusCode = error.statusCode || 500;
 
         return res.status(statusCode).json({
-            message: statusCode === 400
+            message: error.statusCode
                 ? error.message
                 : "Terjadi kesalahan saat mencatat peminjaman."
         });
@@ -109,6 +158,8 @@ const createPeminjamanController = async (req, res) => {
 
 
 module.exports = {
+    getAsetUntukPeminjamanController,
+    getLokasiUntukPeminjamanController,
     getAllPeminjamanController,
     getPeminjamanByIdController,
     createPeminjamanController

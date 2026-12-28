@@ -305,9 +305,9 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                   </h2>
                 </div>
 
-                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
                   <StatistikBox
-                    label="Total Unit Tercatat"
+                    label="Total Unit"
                     nilai={ringkasan.total_unit}
                     warna="text-slate-900"
                   />
@@ -319,7 +319,7 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                   />
 
                   <StatistikBox
-                    label="Rusak Ringan / Berat"
+                    label="Rusak"
                     nilai={ringkasan.kondisi_rusak_total}
                     warna="text-amber-600"
                   />
@@ -332,13 +332,65 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
                 </div>
               </section>
 
-              {/* Tabel Rincian Barang */}
+              {/* Tabel & Kartu Rincian Barang */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-slate-900 sm:text-base">
                   Rincian Barang ({formatAngka(daftarAset.length)})
                 </h2>
 
-                <div className="mt-3.5 overflow-x-auto rounded-xl border border-slate-200">
+                {/* Kartu Mobile */}
+                <div className="mt-3.5 space-y-2.5 md:hidden">
+                  {daftarAset.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500">
+                      Belum ada aset tercatat pada ruangan ini.
+                    </p>
+                  ) : (
+                    daftarAset.map((item, index) => (
+                      <article
+                        key={`${item.id_barang}-${item.id_pengadaan}`}
+                        className="rounded-xl border border-slate-200 bg-white p-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold text-slate-400">
+                              #{index + 1} • {formatKategoriBarang(item.kategori)} ({item.tahun_pengadaan})
+                            </p>
+                            <h3 className="mt-0.5 break-words text-xs font-bold leading-5 text-slate-900">
+                              {item.nama_barang}
+                            </h3>
+                          </div>
+                          <span className="shrink-0 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">
+                            {formatAngka(item.total_unit)} Unit
+                          </span>
+                        </div>
+
+                        <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+                          <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 px-1.5 py-1.5">
+                            <p className="text-[10px] font-semibold text-emerald-700">Baik</p>
+                            <div className="mt-1">
+                              <KondisiUnitBadge jumlah={item.kondisi?.baik ?? 0} jenis="baik" />
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-amber-100 bg-amber-50/50 px-1.5 py-1.5">
+                            <p className="text-[10px] font-semibold text-amber-700">R. Ringan</p>
+                            <div className="mt-1">
+                              <KondisiUnitBadge jumlah={item.kondisi?.rusak_ringan ?? 0} jenis="rusak_ringan" />
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-rose-100 bg-rose-50/50 px-1.5 py-1.5">
+                            <p className="text-[10px] font-semibold text-rose-700">R. Berat</p>
+                            <div className="mt-1">
+                              <KondisiUnitBadge jumlah={item.kondisi?.rusak_berat ?? 0} jenis="rusak_berat" />
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+
+                {/* Tabel Desktop */}
+                <div className="mt-3.5 hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
                   <table className="w-full min-w-[680px] border-collapse text-left">
                     <thead>
                       <tr className="bg-[#f8fafc] text-xs font-semibold text-slate-500">
@@ -521,11 +573,11 @@ export default function DaftarAsetLokasiView({ idLokasi }) {
 
 function StatistikBox({ label, nilai, warna }) {
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-[#f8fafc] px-4 py-3.5">
-      <p className={`text-2xl font-extrabold leading-none ${warna}`}>
+    <div className="rounded-xl border border-slate-200/80 bg-[#f8fafc] px-2.5 py-2.5 sm:px-4 sm:py-3.5">
+      <p className={`text-lg font-extrabold leading-none sm:text-2xl ${warna}`}>
         {formatAngka(nilai)}
       </p>
-      <p className="mt-1.5 text-xs font-medium text-slate-500">{label}</p>
+      <p className="mt-1 text-[10px] font-medium leading-tight text-slate-500 sm:mt-1.5 sm:text-xs">{label}</p>
     </div>
   );
 }

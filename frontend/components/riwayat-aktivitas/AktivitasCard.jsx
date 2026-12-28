@@ -1,16 +1,30 @@
 import {
   ArrowLeftRight,
   CheckCircle2,
-  ChevronRight,
   ClipboardCheck,
   Clock,
+  LogIn,
+  Package,
   Trash2,
+  UserRound,
 } from "lucide-react";
 import { formatJam } from "@/lib/riwayat-aktivitas/utils";
 
 const TAMPILAN_JENIS = {
+  kelola_inventaris: {
+    label: "Kelola Inventaris",
+    Ikon: Package,
+    kotak: "bg-amber-50 text-amber-600",
+    lencana: "bg-amber-50 text-amber-700",
+  },
+  autentikasi: {
+    label: "Autentikasi",
+    Ikon: LogIn,
+    kotak: "bg-indigo-50 text-indigo-600",
+    lencana: "bg-indigo-50 text-indigo-700",
+  },
   perubahan_data: {
-    label: "Penghapusan data",
+    label: "Penghapusan Data",
     Ikon: Trash2,
     kotak: "bg-violet-50 text-violet-600",
     lencana: "bg-violet-50 text-violet-700",
@@ -44,7 +58,6 @@ const TAMPILAN_JENIS = {
 export default function AktivitasCard({
   aktivitas,
   sorot = false,
-  onPilih,
 }) {
   const tampilan =
     TAMPILAN_JENIS[aktivitas.jenis] || {
@@ -56,6 +69,11 @@ export default function AktivitasCard({
 
   const Ikon = tampilan.Ikon;
 
+  const judulAktivitas = aktivitas.aksi || tampilan.label;
+
+  const deskripsiAktivitas =
+    aktivitas.ringkasan || `Aktivitas ${tampilan.label.toLowerCase()}`;
+
   const namaPengguna =
     aktivitas.nama ||
     (aktivitas.id_user
@@ -63,10 +81,8 @@ export default function AktivitasCard({
       : "Pengguna tidak diketahui");
 
   return (
-    <button
-      type="button"
-      onClick={() => onPilih?.(aktivitas)}
-      className={`flex w-full items-start gap-3 rounded-2xl border bg-white px-4 py-4 text-left shadow-sm transition hover:border-blue-200 hover:shadow-md ${
+    <article
+      className={`flex w-full items-start gap-2.5 rounded-2xl border bg-white px-3.5 py-3.5 shadow-sm sm:gap-3.5 sm:px-4 sm:py-4 ${
         sorot
           ? "border-slate-200 border-l-4 border-l-blue-600"
           : "border-slate-200"
@@ -78,42 +94,40 @@ export default function AktivitasCard({
         <Ikon size={16} strokeWidth={2} />
       </span>
 
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span
-            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${tampilan.lencana}`}
+            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold sm:text-[11px] ${tampilan.lencana}`}
           >
             {tampilan.label}
           </span>
 
-          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-            ID #{aktivitas.id_sumber}
+          <span className="text-[11px] font-medium text-slate-400">
+            Pukul {formatJam(aktivitas.waktu)} WIB
           </span>
+        </div>
 
-          <span className="text-[11px] text-slate-400">
-            • Pukul {formatJam(aktivitas.waktu)} WIB
-          </span>
-        </span>
+        <h4 className="mt-1.5 break-words text-xs font-bold leading-5 text-slate-900 sm:text-sm">
+          {judulAktivitas}
+        </h4>
 
-        <span className="mt-1.5 block text-sm leading-6 text-slate-700">
-          Aktivitas {tampilan.label.toLowerCase()}
-        </span>
+        <p className="mt-0.5 break-words text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">
+          {deskripsiAktivitas}
+        </p>
 
-        <span className="mt-1 block text-xs text-slate-500">
-          Pengguna: {namaPengguna}
-        </span>
-
-        {aktivitas.role && (
-          <span className="mt-1 block text-xs text-slate-500">
-            Peran: {aktivitas.role}
-          </span>
-        )}
-      </span>
-
-      <ChevronRight
-        size={16}
-        className="mt-2 shrink-0 text-slate-300"
-      />
-    </button>
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-500 sm:text-xs">
+          <UserRound size={13} className="shrink-0 text-slate-400" />
+          <span className="font-medium text-slate-700">{namaPengguna}</span>
+          {aktivitas.role && (
+            <>
+              <span aria-hidden="true" className="text-slate-300">
+                •
+              </span>
+              <span className="text-slate-500">{aktivitas.role}</span>
+            </>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }

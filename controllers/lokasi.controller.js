@@ -1,6 +1,69 @@
 const db = require("../config/database");
 const bcrypt = require("bcrypt");
 const lokasiService = require("../services/lokasi.service");
+const { catatLogAktivitas } = require("../services/logAktivitas.service");
+
+const KATEGORI_LOKASI_VALID = [
+  "Ruang Kelas",
+  "Ruang Administrasi",
+  "Ruang Penunjang",
+  "Lainnya",
+];
+
+const parsePositiveId = (rawId) => {
+  if (typeof rawId !== "string" || !/^[1-9]\d*$/.test(rawId.trim())) {
+    return null;
+  }
+
+  const parsed = Number(rawId.trim());
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+const validateInputLokasi = (body) => {
+  const { nama_lokasi, kategori, kategori_lainnya } = body || {};
+
+  if (typeof nama_lokasi !== "string") {
+    return { error: "Nama lokasi wajib diisi berupa teks." };
+  }
+
+  const namaBersih = nama_lokasi.trim().replace(/\s+/g, " ");
+
+  if (!namaBersih) {
+    return { error: "Nama lokasi wajib diisi." };
+  }
+
+  if ([...namaBersih].length < 2) {
+    return { error: "Nama lokasi minimal 2 karakter." };
+  }
+
+  if ([...namaBersih].length > 150) {
+    return { error: "Nama lokasi maksimal 150 karakter." };
+  }
+
+  if (!KATEGORI_LOKASI_VALID.includes(kategori)) {
+    return { error: "Kategori lokasi tidak valid." };
+  }
+
+  let kategoriLainnyaBersih = null;
+
+  if (kategori === "Lainnya") {
+    if (typeof kategori_lainnya !== "string" || !kategori_lainnya.trim()) {
+      return { error: "Nama kategori lainnya wajib diisi." };
+    }
+
+    kategoriLainnyaBersih = kategori_lainnya.trim().replace(/\s+/g, " ");
+
+    if ([...kategoriLainnyaBersih].length > 100) {
+      return { error: "Nama kategori lainnya maksimal 100 karakter." };
+    }
+  }
+
+  return {
+    namaBersih,
+    kategori,
+    kategoriLainnyaBersih,
+  };
+};
 
 const getAllLokasi = async (req, res) => {
   try {
@@ -26,95 +89,73 @@ const getAllLokasi = async (req, res) => {
 
 const createLokasi = async (req, res) => {
   try {
-    const {
-        nama_lokasi,
-        kategori,
-        kategori_lainnya,
-    } = req.body;
+    const validasi = validateInputLokasi(req.body);
 
-    if (!nama_lokasi) {
+    if (validasi.error) {
       return res.status(400).json({
-        message: "Nama lokasi wajib diisi.",
-      });
-    }
-
-    const kategoriValid = [
-        "Ruang Kelas",
-        "Ruang Administrasi",
-        "Ruang Penunjang",
-        "Lainnya",
-    ];
-
-    if (!kategoriValid.includes(kategori)) {
-      return res.status(400).json({
-        message: "Kategori lokasi tidak valid.",
-      });
-    }
-
-    if (kategori === "Lainnya" && !kategori_lainnya) {
-      return res.status(400).json({
-        message: "Nama kategori lainnya wajib diisi.",
+        message: validasi.error,
       });
     }
 
     const lokasi = await lokasiService.createLokasi(
-        nama_lokasi,
-        kategori,
-        kategori === "Lainnya" ? kategori_lainnya : null
+      validasi.namaBersih,
+      validasi.kategori,
+      validasi.kategoriLainnyaBersih
     );
 
-    res.status(201).json({
+    await catatLogAktivitas({
+      jenis: "kelola_inventaris",
+      aksi: "Tambah Lokasi Baru",
+      user: req.user,
+      namaTarget: lokasi.nama_lokasi,
+      ringkasan: `Menambahkan lokasi ruangan ${lokasi.nama_lokasi}`,
+      detail: {
+        aksi: "Tambah Lokasi Baru",
+        nama_lokasi: lokasi.nama_lokasi,
+        kategori: lokasi.kategori,
+        kategori_lainnya: lokasi.kategori_lainnya,
+        nama_petugas: req.user?.nama || null,
+      },
+    });
+
+    return res.status(201).json({
       message: "Lokasi berhasil ditambahkan.",
       data: lokasi,
     });
   } catch (error) {
     console.error("Create lokasi error:", error.message);
 
-    res.status(500).json({
-      message: "Terjadi kesalahan pada server.",
+    return res.status(error.statusCode || 500).json({
+      message: error.statusCode
+        ? error.message
+        : "Terjadi kesalahan pada server.",
     });
   }
 };
 
 const updateLokasi = async (req, res) => {
   try {
-    const { id } = req.params;
-    const {
-        nama_lokasi,
-        kategori,
-        kategori_lainnya,
-    } = req.body;
-    
-    const kategoriValid = [
-        "Ruang Kelas",
-        "Ruang Administrasi",
-        "Ruang Penunjang",
-        "Lainnya",
-    ];
+    const idLokasi = parsePositiveId(req.params.id);
 
-    if (!kategoriValid.includes(kategori)) {
+    if (!idLokasi) {
       return res.status(400).json({
-        message: "Kategori lokasi tidak valid.",
+        message: "ID lokasi tidak valid.",
       });
     }
 
-    if (kategori === "Lainnya" && !kategori_lainnya) {
-      return res.status(400).json({
-        message: "Nama kategori lainnya wajib diisi.",
-      });
-    }
+    const validasi = validateInputLokasi(req.body);
 
-    if (!nama_lokasi) {
+    if (validasi.error) {
       return res.status(400).json({
-        message: "Nama lokasi wajib diisi.",
+        message: validasi.error,
       });
     }
 
     const lokasi = await lokasiService.updateLokasi(
-        id,
-        nama_lokasi,
-        kategori,
-        kategori === "Lainnya" ? kategori_lainnya : null
+      idLokasi,
+      validasi.namaBersih,
+      validasi.kategori,
+      validasi.kategoriLainnyaBersih
     );
 
     if (!lokasi) {
@@ -123,22 +164,39 @@ const updateLokasi = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    await catatLogAktivitas({
+      jenis: "kelola_inventaris",
+      aksi: "Perbarui Data Lokasi",
+      user: req.user,
+      namaTarget: lokasi.nama_lokasi,
+      ringkasan: `Memperbarui data lokasi ruangan ${lokasi.nama_lokasi}`,
+      detail: {
+        aksi: "Perbarui Data Lokasi",
+        nama_lokasi: lokasi.nama_lokasi,
+        kategori: lokasi.kategori,
+        kategori_lainnya: lokasi.kategori_lainnya,
+        nama_petugas: req.user?.nama || null,
+      },
+    });
+
+    return res.status(200).json({
       message: "Lokasi berhasil diperbarui.",
       data: lokasi,
     });
   } catch (error) {
     console.error("Update lokasi error:", error.message);
 
-    res.status(500).json({
-      message: "Terjadi kesalahan pada server.",
+    return res.status(error.statusCode || 500).json({
+      message: error.statusCode
+        ? error.message
+        : "Terjadi kesalahan pada server.",
     });
   }
 };
 
 const deleteLokasi = async (req, res) => {
   try {
-    const idLokasi = Number(req.params.id);
+    const idLokasi = parsePositiveId(req.params.id);
 
     const {
       password,
@@ -147,7 +205,7 @@ const deleteLokasi = async (req, res) => {
     } = req.body || {};
 
     // 1. Validasi ID lokasi
-    if (!Number.isSafeInteger(idLokasi) || idLokasi <= 0) {
+    if (!idLokasi) {
       return res.status(400).json({
         message: "ID lokasi tidak valid.",
       });

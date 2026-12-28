@@ -1,7 +1,13 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { getUser } from "@/lib/auth";
 import {
   getBarangSesi,
@@ -22,15 +28,22 @@ const KONDISI_VALID = [
   "rusak_berat",
 ];
 
+const emptySubscribe = () => () => {};
+
 export function useStockOpname(idOpname) {
   const idValid = Number.isSafeInteger(idOpname) && idOpname > 0;
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const [sesi, setSesi] = useState(null);
   const [ringkasan, setRingkasan] = useState(null);
   const [items, setItems] = useState([]);
   const [drafts, setDrafts] = useState({});
   const [lokasi, setLokasi] = useState(null);
-  const [pengguna, setPengguna] = useState(null);
+  const pengguna = isClient ? getUser() : null;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -39,12 +52,6 @@ export function useStockOpname(idOpname) {
   const [errorAksi, setErrorAksi] = useState("");
   const [notifikasi, setNotifikasi] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    // Dibaca setelah mount agar hasil render server dan klien tetap sama.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPengguna(getUser());
-  }, []);
 
   useEffect(() => {
     if (!idValid) return;
@@ -144,7 +151,7 @@ export function useStockOpname(idOpname) {
     [barang]
   );
 
-  // Menambah jumlah berdasarkan kondisi
+  // Menambah jumlah berdasarkan kondisi secara independen
   const tambahKondisi = useCallback((idDetail, kondisi) => {
     if (!KONDISI_VALID.includes(kondisi)) return;
 
@@ -153,18 +160,10 @@ export function useStockOpname(idOpname) {
 
       if (!draft) return sebelumnya;
 
-      const jumlah = { ...draft.jumlah_fisik };
-
-      if (kondisi === "baik") {
-        // Menambah total unit fisik
-        jumlah.baik += 1;
-      } else {
-        // Memindahkan satu unit dari Baik
-        if (jumlah.baik <= 0) return sebelumnya;
-
-        jumlah.baik -= 1;
-        jumlah[kondisi] += 1;
-      }
+      const jumlah = {
+        ...draft.jumlah_fisik,
+        [kondisi]: (Number(draft.jumlah_fisik[kondisi]) || 0) + 1,
+      };
 
       return {
         ...sebelumnya,
@@ -177,7 +176,7 @@ export function useStockOpname(idOpname) {
     });
   }, []);
 
-  // Mengurangi jumlah berdasarkan kondisi
+  // Mengurangi jumlah berdasarkan kondisi secara independen
   const kurangiKondisi = useCallback((idDetail, kondisi) => {
     if (!KONDISI_VALID.includes(kondisi)) return;
 
@@ -186,22 +185,62 @@ export function useStockOpname(idOpname) {
 
       if (!draft) return sebelumnya;
 
-      const jumlah = { ...draft.jumlah_fisik };
+      const nilaiSaatIni = Number(draft.jumlah_fisik[kondisi]) || 0;
+      if (nilaiSaatIni <= 0) return sebelumnya;
 
-      if (jumlah[kondisi] <= 0) return sebelumnya;
-
-      jumlah[kondisi] -= 1;
-
-      if (kondisi !== "baik") {
-        // Mengembalikan satu unit ke kondisi Baik
-        jumlah.baik += 1;
-      }
+      const jumlah = {
+        ...draft.jumlah_fisik,
+        [kondisi]: nilaiSaatIni - 1,
+      };
 
       return {
         ...sebelumnya,
         [idDetail]: {
           ...draft,
           jumlah_fisik: jumlah,
+          touched: true,
+        },
+      };
+    });
+  }, []);
+
+  // Mengubah nilai kondisi secara langsung melalui input angka
+  const ubahJumlahKondisi = useCallback((idDetail, kondisi, nilaiMentah) => {
+    if (!KONDISI_VALID.includes(kondisi)) return;
+
+    const angka =
+      nilaiMentah === ""
+        ? 0
+        : Math.max(0, Math.trunc(Number(nilaiMentah) || 0));
+
+    setDrafts((sebelumnya) => {
+      const draft = sebelumnya[idDetail];
+      if (!draft) return sebelumnya;
+
+      return {
+        ...sebelumnya,
+        [idDetail]: {
+          ...draft,
+          jumlah_fisik: {
+            ...draft.jumlah_fisik,
+            [kondisi]: angka,
+          },
+          touched: true,
+        },
+      };
+    });
+  }, []);
+
+  // Menandai satu kelompok barang telah diperiksa (sesuai nilai draf saat ini)
+  const tandaiDiperiksa = useCallback((idDetail) => {
+    setDrafts((sebelumnya) => {
+      const draft = sebelumnya[idDetail];
+      if (!draft) return sebelumnya;
+
+      return {
+        ...sebelumnya,
+        [idDetail]: {
+          ...draft,
           touched: true,
         },
       };
@@ -324,6 +363,17 @@ export function useStockOpname(idOpname) {
 
   // Mengambil ringkasan pemeriksaan
   const tinjauHasil = useCallback(async () => {
+    if (statistik.belum > 0) {
+      setErrorAksi(
+        `Masih terdapat ${statistik.belum} barang yang belum diperiksa. Periksa atau tandai barang sudah dicek terlebih dahulu.`
+      );
+      setNotifikasi({
+        tipe: "error",
+        pesan: "Selesaikan pemeriksaan seluruh barang sebelum meninjau hasil.",
+      });
+      return null;
+    }
+
     const berhasilSimpan = await simpanDraf();
 
     if (!berhasilSimpan) return null;
@@ -357,7 +407,7 @@ export function useStockOpname(idOpname) {
     } finally {
       setReviewing(false);
     }
-  }, [idOpname, simpanDraf]);
+  }, [idOpname, simpanDraf, statistik.belum]);
 
   const muatUlang = useCallback(() => {
     setReloadKey((nilai) => nilai + 1);
@@ -395,6 +445,8 @@ export function useStockOpname(idOpname) {
 
     tambahKondisi,
     kurangiKondisi,
+    ubahJumlahKondisi,
+    tandaiDiperiksa,
     ubahCatatan,
 
     simpanDraf,

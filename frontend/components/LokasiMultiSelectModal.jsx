@@ -95,7 +95,7 @@ function LokasiMultiSelectModalContent({
         className="relative z-10 flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-center gap-2">
             <MapPin size={18} className="text-blue-600" />
             <h3
@@ -116,7 +116,7 @@ function LokasiMultiSelectModalContent({
         </div>
 
         {/* Search & Select All */}
-        <div className="shrink-0 space-y-3 border-b border-slate-100 px-5 py-3.5">
+        <div className="shrink-0 space-y-2.5 border-b border-slate-100 px-4 py-3 sm:space-y-3 sm:px-5 sm:py-3.5">
           <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3">
             <Search size={15} className="shrink-0 text-slate-400" />
             <input
@@ -150,7 +150,7 @@ function LokasiMultiSelectModalContent({
         </div>
 
         {/* List */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2 sm:px-5">
           {totalLokasi === 0 ? (
             <p className="py-8 text-center text-xs text-slate-500">
               Belum ada data lokasi tersedia.
@@ -193,7 +193,7 @@ function LokasiMultiSelectModalContent({
         </div>
 
         {/* Footer */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 px-5 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
           <p className="text-xs font-medium text-slate-600">
             <span className="font-semibold text-blue-600">{draftIds.length}</span>{" "}
             dari {totalLokasi} lokasi dipilih

@@ -55,8 +55,8 @@ export default function AksiCepatCard({ isSarpras }) {
   const daftarAksi = isSarpras ? AKSI_SARPRAS : AKSI_TU;
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-6 shadow-xs">
-      <h2 className="mb-4 text-base font-bold text-slate-900">Aksi Cepat</h2>
+    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
+      <h2 className="mb-3.5 text-sm font-bold text-slate-900 sm:mb-4 sm:text-base">Aksi Cepat</h2>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {daftarAksi.map((aksi) => {

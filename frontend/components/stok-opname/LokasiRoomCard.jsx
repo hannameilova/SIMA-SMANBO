@@ -106,7 +106,7 @@ export default function LokasiRoomCard({
 
   return (
     <article
-      className={`flex flex-col justify-between rounded-2xl bg-white p-5 transition-all ${
+      className={`flex flex-col justify-between rounded-2xl bg-white p-4 transition-all sm:p-5 ${
         selected
           ? "border border-blue-600 ring-1 ring-blue-600 shadow-sm"
           : "border border-slate-200 shadow-sm hover:border-slate-300"
@@ -149,19 +149,19 @@ export default function LokasiRoomCard({
         </div>
 
         {/* Nama ruangan */}
-        <h2 className="mt-4 break-words text-base font-bold leading-snug text-slate-900">
+        <h2 className="mt-3.5 break-words text-sm font-bold leading-snug text-slate-900 sm:mt-4 sm:text-base">
           {room.judulTampil}
         </h2>
 
         {/* Informasi ruangan */}
-        <dl className="mt-4 space-y-2 border-t border-slate-100 pt-3.5 text-xs">
+        <dl className="mt-3.5 space-y-2 border-t border-slate-100 pt-3 text-xs sm:mt-4 sm:pt-3.5">
           <div className="flex items-start justify-between gap-3">
             <dt className="shrink-0 text-slate-600">
               Total Jenis Aset:
             </dt>
 
             <dd className="min-w-0 text-right font-semibold text-slate-800">
-              {formatAngka(room.totalTarget)} Barang Inventaris
+              {formatAngka(room.jumlahJenisBarang ?? room.totalTarget)} Jenis Barang
             </dd>
           </div>
 

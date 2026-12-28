@@ -8,7 +8,7 @@ import { clearSession } from "@/lib/auth";
 function SessionExpiredIcon() {
   return (
     <div
-      className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-[#FFE2CC]"
+      className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FFE2CC] sm:h-[60px] sm:w-[60px]"
       aria-hidden="true"
     >
       <svg
@@ -55,30 +55,31 @@ export default function SessionExpiredPage() {
   }
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-[#F7F8FC] px-5 py-6 sm:px-6">
+    <main className="flex min-h-dvh w-full items-center justify-center bg-[#F7F8FC] px-4 py-6 sm:px-6">
       <section
         aria-labelledby="session-expired-title"
-        className="flex w-full max-w-[480px] flex-col items-center rounded-[18px] border border-[#E5E7EB] bg-white px-6 py-8 text-center shadow-[0_4px_20px_rgba(21,34,56,0.04)] sm:px-10 sm:py-10"
+        className="flex w-full max-w-[480px] flex-col items-center rounded-[18px] border border-[#E5E7EB] bg-white px-5 py-7 text-center shadow-[0_4px_20px_rgba(21,34,56,0.04)] sm:px-10 sm:py-10"
       >
         <SessionExpiredIcon />
 
         <h1
           id="session-expired-title"
-          className="mt-5 text-[22px] font-bold leading-tight tracking-[-0.01em] text-[#152238] sm:text-[24px]"
+          className="mt-4 text-lg font-bold leading-tight tracking-[-0.01em] text-[#152238] sm:mt-5 sm:text-[24px]"
         >
           Sesi Anda Telah Berakhir
         </h1>
 
-        <p className="mt-3 text-[15px] leading-[1.6] text-[#626262] sm:text-[15.5px]">
-          Demi keamanan data inventaris, sesi Anda berakhir otomatis karena
-          tidak ada aktivitas. Silakan login kembali untuk melanjutkan.
+        <p className="mt-2.5 text-xs leading-6 text-[#626262] sm:mt-3 sm:text-[15.5px] sm:leading-[1.6]">
+          Demi keamanan data inventaris, sesi login Anda telah berakhir karena
+          batas masa berlaku sesi atau tidak ada aktivitas. Silakan login
+          kembali untuk melanjutkan.
         </p>
 
         <button
           type="button"
           onClick={handleLoginAgain}
           disabled={isNavigating}
-          className="mt-7 inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#1554E8] px-5 text-[15px] font-semibold text-white transition-colors duration-150 hover:bg-[#1146C7] active:bg-[#0E3CB0] disabled:cursor-not-allowed disabled:opacity-80"
+          className="mt-6 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#1554E8] px-5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#1146C7] active:bg-[#0E3CB0] disabled:cursor-not-allowed disabled:opacity-80 sm:mt-7 sm:h-12 sm:text-[15px]"
         >
           {isNavigating ? (
             <Loader2 size={18} strokeWidth={2} className="animate-spin" />

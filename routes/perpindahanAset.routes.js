@@ -6,6 +6,11 @@ const perpindahanAsetController = require("../controllers/perpindahanAset.contro
 router.get("/", perpindahanAsetController.getAllPerpindahanAset);
 
 router.get(
+  "/lokasi-asal/:idBarang",
+  perpindahanAsetController.getLokasiAsalUntukBarang
+);
+
+router.get(
   "/stok/:idBarang",
   perpindahanAsetController.getStokBarangUntukPerpindahan
 );

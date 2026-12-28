@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Armchair,
   BookOpen,
+  CheckCircle2,
   ChevronDown,
   FlaskConical,
   Minus,
@@ -19,6 +20,7 @@ import StatusBadge from "@/components/stok-opname/StatusBadge";
 import {
   OPSI_KONDISI,
   formatAngka,
+  formatLabelKategoriBarang,
   labelPeringatanSelisih,
   labelStatus,
   ringkasKelompok,
@@ -90,6 +92,8 @@ export default function BarangAccordionItem({
   onToggle,
   onTambahKondisi,
   onKurangiKondisi,
+  onUbahJumlahKondisi,
+  onTandaiDiperiksa,
   onCatatanChange,
 }) {
   const panelId = `detail-barang-${item.kelompok.id_detail}`;
@@ -131,7 +135,7 @@ export default function BarangAccordionItem({
           </span>
 
           <span className="mt-0.5 block break-words text-[10px] leading-5 text-slate-500 sm:text-xs">
-            {item.barang.kategori || "Tanpa Kategori"} •{" "}
+            {formatLabelKategoriBarang(item.barang.kategori)} •{" "}
             {item.barang.kode_barang || "Tanpa Kode"}
           </span>
 
@@ -201,13 +205,6 @@ export default function BarangAccordionItem({
                   const warna =
                     WARNA_KONDISI[opsi.value];
 
-                  const tambahDisabled =
-                    disabled ||
-                    (
-                      opsi.value !== "baik" &&
-                      jumlahFisik.baik <= 0
-                    );
-
                   return (
                     <div
                       key={opsi.value}
@@ -229,7 +226,7 @@ export default function BarangAccordionItem({
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-3">
+                      <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
                           onClick={() =>
@@ -245,16 +242,28 @@ export default function BarangAccordionItem({
                           />
                         </button>
 
-                        <span className="w-7 text-center text-base font-bold tabular-nums text-slate-900 sm:text-lg">
-                          {formatAngka(jumlah)}
-                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          disabled={disabled}
+                          aria-label={`Jumlah ${opsi.label}`}
+                          value={jumlah}
+                          onChange={(event) =>
+                            onUbahJumlahKondisi?.(
+                              opsi.value,
+                              event.target.value
+                            )
+                          }
+                          className="h-8 w-14 rounded-lg border border-slate-200 bg-white px-1.5 text-center text-sm font-bold tabular-nums text-slate-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                        />
 
                         <button
                           type="button"
                           onClick={() =>
                             onTambahKondisi(opsi.value)
                           }
-                          disabled={tambahDisabled}
+                          disabled={disabled}
                           aria-label={`Tambah ${opsi.label}`}
                           className={`flex h-8 w-8 items-center justify-center rounded-lg border bg-white transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${warna.button}`}
                         >
@@ -298,6 +307,20 @@ export default function BarangAccordionItem({
                 />
               </div>
             </div>
+
+            {item.status === "belum_diperiksa" && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onTandaiDiperiksa?.()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Tandai Sudah Diperiksa
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

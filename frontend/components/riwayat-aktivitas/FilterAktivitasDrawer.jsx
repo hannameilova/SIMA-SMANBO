@@ -68,8 +68,8 @@ export default function FilterAktivitasDrawer({
         aria-labelledby="judul-filter-aktivitas"
         className="absolute inset-y-0 right-0 flex w-full max-w-[400px] flex-col bg-white shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-5">
-          <h2 id="judul-filter-aktivitas" className="text-lg font-bold text-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4 sm:px-5 sm:py-5">
+          <h2 id="judul-filter-aktivitas" className="text-base font-bold text-slate-900 sm:text-lg">
             Filter Aktivitas
           </h2>
 
@@ -90,7 +90,7 @@ export default function FilterAktivitasDrawer({
             onTerapkan();
           }}
         >
-          <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+          <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:space-y-6 sm:px-5 sm:py-5">
             <fieldset>
               <legend className="text-sm font-semibold text-slate-900">
                 Jenis Aktivitas
@@ -205,7 +205,7 @@ export default function FilterAktivitasDrawer({
               </button>
 
               {periodeTerbuka && (
-                <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                   <label className="block text-xs text-slate-500">
                     Dari
                     <input
@@ -237,17 +237,17 @@ export default function FilterAktivitasDrawer({
             </div>
           </div>
 
-          <div className="flex gap-3 border-t border-slate-100 px-5 py-4">
+          <div className="flex gap-2.5 border-t border-slate-100 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4">
             <button
               type="button"
               onClick={onReset}
-              className="h-11 flex-1 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="h-10 flex-1 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:h-11 sm:text-sm"
             >
               Reset
             </button>
             <button
               type="submit"
-              className="h-11 flex-1 rounded-xl bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-700"
+              className="h-10 flex-1 rounded-xl bg-blue-600 text-xs font-semibold text-white transition hover:bg-blue-700 sm:h-11 sm:text-sm"
             >
               Terapkan Filter
             </button>

@@ -1,5 +1,8 @@
 const db = require("../config/database");
 
+const escapeLike = (value) =>
+  String(value).replace(/[\\%_]/g, "\\$&");
+
 const getAllLokasi = async (search, kategori) => {
   let query = `
     SELECT
@@ -14,8 +17,8 @@ const getAllLokasi = async (search, kategori) => {
   const params = [];
 
   if (search) {
-    conditions.push("nama_lokasi LIKE ?");
-    params.push(`%${search}%`);
+    conditions.push("nama_lokasi LIKE ? ESCAPE '\\\\'");
+    params.push(`%${escapeLike(search)}%`);
   }
 
   if (kategori) {
@@ -39,6 +42,23 @@ const createLokasi = async (
   kategori,
   kategoriLainnya
 ) => {
+  const [duplicate] = await db.query(
+    `SELECT id
+     FROM lokasi
+     WHERE LOWER(nama_lokasi) = LOWER(?)
+     LIMIT 1`,
+    [namaLokasi]
+  );
+
+  if (duplicate.length > 0) {
+    const error = new Error(
+      `Lokasi "${namaLokasi}" sudah terdaftar.`
+    );
+    error.code = "LOKASI_DUPLICATE";
+    error.statusCode = 409;
+    throw error;
+  }
+
   const [result] = await db.query(
     `
     INSERT INTO lokasi (nama_lokasi, kategori, kategori_lainnya)
@@ -65,7 +85,37 @@ const updateLokasi = async (
   kategori,
   kategoriLainnya
 ) => {
-  const [result] = await db.query(
+  const [existing] = await db.query(
+    `SELECT id
+     FROM lokasi
+     WHERE id = ?
+     LIMIT 1`,
+    [id]
+  );
+
+  if (existing.length === 0) {
+    return null;
+  }
+
+  const [duplicate] = await db.query(
+    `SELECT id
+     FROM lokasi
+     WHERE LOWER(nama_lokasi) = LOWER(?)
+       AND id <> ?
+     LIMIT 1`,
+    [namaLokasi, id]
+  );
+
+  if (duplicate.length > 0) {
+    const error = new Error(
+      `Lokasi "${namaLokasi}" sudah terdaftar.`
+    );
+    error.code = "LOKASI_DUPLICATE";
+    error.statusCode = 409;
+    throw error;
+  }
+
+  await db.query(
     `
     UPDATE lokasi
     SET nama_lokasi = ?, kategori = ?, kategori_lainnya = ?
@@ -78,10 +128,6 @@ const updateLokasi = async (
       id,
     ]
   );
-
-  if (result.affectedRows === 0) {
-    return null;
-  }
 
   return {
     id: Number(id),
