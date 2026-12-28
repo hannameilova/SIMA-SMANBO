@@ -98,10 +98,32 @@ app.use(
   asetRoutes
 );
 
-app.get("/", (req, res) => {
+app.get(["/", "/api", "/api/index"], (req, res) => {
   res.json({
+    status: "ok",
     message: "Backend SIMA berhasil berjalan!",
   });
+});
+
+app.get(["/health", "/api/health"], async (req, res) => {
+  try {
+    await db.query("SELECT 1");
+    return res.status(200).json({
+      status: "ok",
+      backend: "running",
+      database: "connected",
+      jwt_configured: Boolean(process.env.JWT_SECRET),
+    });
+  } catch (error) {
+    console.error("Health check DB error:", error.code || error.message);
+    return res.status(503).json({
+      status: "error",
+      backend: "running",
+      database: "disconnected",
+      error_code: error.code || "DB_CONNECTION_FAILED",
+      jwt_configured: Boolean(process.env.JWT_SECRET),
+    });
+  }
 });
 
 app.get(

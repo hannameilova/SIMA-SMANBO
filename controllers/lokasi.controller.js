@@ -1,5 +1,5 @@
 const db = require("../config/database");
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 const lokasiService = require("../services/lokasi.service");
 const { catatLogAktivitas } = require("../services/logAktivitas.service");
 
