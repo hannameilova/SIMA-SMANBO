@@ -140,14 +140,10 @@ export default function UbahFotoModal({
 
     try {
       const response = await updateProfilePhotoRequest(selectedFile);
-<<<<<<< HEAD
-      onSuccess(response.user, response.message || "Foto profil berhasil diperbarui.");
-=======
       onSuccess(
         response.user,
         response.message || "Foto profil berhasil diperbarui."
       );
->>>>>>> feature/stok-opname
       onClose();
     } catch (error) {
       setErrorMessage(
@@ -166,14 +162,10 @@ export default function UbahFotoModal({
 
     try {
       const response = await deleteProfilePhotoRequest();
-<<<<<<< HEAD
-      onSuccess(response.user, response.message || "Foto profil berhasil dihapus.");
-=======
       onSuccess(
         response.user,
         response.message || "Foto profil berhasil dihapus."
       );
->>>>>>> feature/stok-opname
       onClose();
     } catch (error) {
       setErrorMessage(
@@ -197,28 +189,17 @@ export default function UbahFotoModal({
         }
       }}
     >
-<<<<<<< HEAD
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        {/* HEADER */}
-        <div className="flex items-start justify-between gap-4">
-          <div>
-=======
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6">
         {/* HEADER */}
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
->>>>>>> feature/stok-opname
             <h2
               id="modal-ubah-foto-title"
               className="text-base font-bold text-slate-900"
             >
               Ubah Foto Profil
             </h2>
-<<<<<<< HEAD
-            <p className="mt-0.5 text-xs text-slate-500">
-=======
             <p className="mt-0.5 truncate text-xs text-slate-500">
->>>>>>> feature/stok-opname
               {user?.nama || "Pengguna SIMA"}
             </p>
           </div>
@@ -325,11 +306,7 @@ export default function UbahFotoModal({
               <span>Hapus Foto</span>
             </button>
           ) : (
-<<<<<<< HEAD
-            <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5">
-=======
             <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5">
->>>>>>> feature/stok-opname
               <span className="text-xs font-medium text-red-700">
                 Hapus foto profil saat ini?
               </span>

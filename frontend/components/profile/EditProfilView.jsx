@@ -25,10 +25,7 @@ import {
   USER_UPDATED_EVENT,
   getToken,
   getUser,
-<<<<<<< HEAD
-=======
   updateSessionUser,
->>>>>>> feature/stok-opname
   updateStoredSession,
 } from "@/lib/auth";
 import { getDefaultRouteByRole } from "@/lib/permissions";
@@ -150,18 +147,6 @@ export default function EditProfilView() {
   }, [clearNotifications]);
 
   useEffect(() => {
-<<<<<<< HEAD
-    const token = getToken();
-    if (token) {
-      getCurrentUser(token)
-        .then((res) => {
-          if (res?.user) {
-            setUser(res.user);
-            setNama(res.user.nama || "");
-            setNip(res.user.nip || "");
-            updateStoredSession({ user: res.user });
-          }
-=======
     const controller = new AbortController();
     const token = getToken();
 
@@ -180,7 +165,6 @@ export default function EditProfilView() {
           setNama(serverUser.nama || "");
           setNip(serverUser.nip || "");
           updateSessionUser(serverUser);
->>>>>>> feature/stok-opname
         })
         .catch(() => {
           // 401 ditangani terpusat di apiRequest
@@ -196,10 +180,7 @@ export default function EditProfilView() {
 
     window.addEventListener(USER_UPDATED_EVENT, handleUserUpdated);
     return () => {
-<<<<<<< HEAD
-=======
       controller.abort();
->>>>>>> feature/stok-opname
       window.removeEventListener(USER_UPDATED_EVENT, handleUserUpdated);
     };
   }, []);
@@ -371,11 +352,7 @@ export default function EditProfilView() {
         </button>
 
         <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-900">
-<<<<<<< HEAD
-          Edit Profil
-=======
           Edit Profile
->>>>>>> feature/stok-opname
         </h1>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-500 sm:text-sm">
           Perbarui foto profil, nama lengkap, username (NIP), dan kata sandi
@@ -443,12 +420,9 @@ export default function EditProfilView() {
                   className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 text-xs text-slate-800 placeholder:text-slate-400 transition-colors focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-400"
                 />
               </div>
-<<<<<<< HEAD
-=======
               <p className="mt-1.5 text-[11px] text-slate-500">
                 Nama ini ditampilkan pada laporan stok opname.
               </p>
->>>>>>> feature/stok-opname
             </div>
 
             {/* USERNAME (NIP) */}
@@ -499,13 +473,9 @@ export default function EditProfilView() {
               disabled={isSavingProfile}
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-<<<<<<< HEAD
-              {isSavingProfile && <Loader2 size={14} className="animate-spin" />}
-=======
               {isSavingProfile && (
                 <Loader2 size={14} className="animate-spin" />
               )}
->>>>>>> feature/stok-opname
               <span>{isSavingProfile ? "Menyimpan..." : "Simpan Profil"}</span>
             </button>
           </div>
