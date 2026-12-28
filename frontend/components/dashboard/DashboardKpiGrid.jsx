@@ -16,41 +16,41 @@ export default function DashboardKpiGrid({ kpi, isSarpras }) {
   const rusakBerat = kpi?.perlu_perbaikan?.rusak_berat ?? 0;
 
   return (
-    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mb-4 grid grid-cols-2 gap-3 sm:mb-6 sm:gap-4 xl:grid-cols-4">
       {/* KPI 1: TOTAL JENIS BARANG */}
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5">
+        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:text-[11px]">
           TOTAL JENIS BARANG
         </p>
-        <div className="my-2.5 flex items-baseline gap-1.5">
-          <span className="text-3xl font-extrabold text-slate-900">
+        <div className="my-2 flex items-baseline gap-1 sm:my-2.5 sm:gap-1.5">
+          <span className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
             {formatAngka(totalJenis)}
           </span>
         </div>
-        <p className="text-xs text-slate-500">
+        <p className="text-[11px] leading-4 text-slate-500 sm:text-xs">
           Kategori Habis &amp; Tidak Habis Pakai
         </p>
       </div>
 
       {/* KPI 2: TOTAL UNIT FISIK */}
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5">
+        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:text-[11px]">
           TOTAL UNIT FISIK
         </p>
-        <div className="my-2.5 flex items-baseline gap-1.5">
-          <span className="text-3xl font-extrabold text-slate-900">
+        <div className="my-2 flex items-baseline gap-1 sm:my-2.5 sm:gap-1.5">
+          <span className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
             {formatAngka(totalUnit)}
           </span>
-          <span className="text-xs font-medium text-slate-400">Unit</span>
+          <span className="text-[11px] font-medium text-slate-400 sm:text-xs">Unit</span>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <p className="hidden truncate text-xs text-slate-500 sm:block">
             Tersebar di seluruh area sekolah
           </p>
           {isSarpras && (
             <Link
               href="/master-inventaris"
-              className="shrink-0 rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-600 hover:bg-blue-100"
+              className="shrink-0 rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 hover:bg-blue-100 sm:text-[11px]"
             >
               Lihat Detail
             </Link>
@@ -59,43 +59,43 @@ export default function DashboardKpiGrid({ kpi, isSarpras }) {
       </div>
 
       {/* KPI 3: SEDANG DIPINJAM */}
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5">
+        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:text-[11px]">
           SEDANG DIPINJAM
         </p>
-        <div className="my-2.5 flex items-baseline gap-1.5">
-          <span className="text-3xl font-extrabold text-blue-600">
+        <div className="my-2 flex items-baseline gap-1 sm:my-2.5 sm:gap-1.5">
+          <span className="text-2xl font-extrabold text-blue-600 sm:text-3xl">
             {formatAngka(dipinjamJumlah)}
           </span>
-          <span className="text-xs font-medium text-slate-400">Unit</span>
+          <span className="text-[11px] font-medium text-slate-400 sm:text-xs">Unit</span>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <p className="hidden truncate text-xs text-slate-500 sm:block">
             Tersebar di area pemakaian
           </p>
-          <span className="shrink-0 rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-600">
+          <span className="shrink-0 rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 sm:text-[11px]">
             {formatAngka(dipinjamRuangan)} Ruangan
           </span>
         </div>
       </div>
 
       {/* KPI 4: PERLU PERBAIKAN */}
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs">
-        <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+      <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:p-5">
+        <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:text-[11px]">
           PERLU PERBAIKAN
         </p>
-        <div className="my-2.5 flex items-baseline gap-1.5">
-          <span className="text-3xl font-extrabold text-amber-500">
+        <div className="my-2 flex items-baseline gap-1 sm:my-2.5 sm:gap-1.5">
+          <span className="text-2xl font-extrabold text-amber-500 sm:text-3xl">
             {formatAngka(perbaikanTotal)}
           </span>
-          <span className="text-xs font-medium text-slate-400">Unit</span>
+          <span className="text-[11px] font-medium text-slate-400 sm:text-xs">Unit</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-            {formatAngka(rusakRingan)} Rusak Ringan
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 sm:px-2 sm:text-[11px]">
+            {formatAngka(rusakRingan)} Ringan
           </span>
-          <span className="rounded-md bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-600">
-            {formatAngka(rusakBerat)} Rusak Berat
+          <span className="rounded-md bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600 sm:px-2 sm:text-[11px]">
+            {formatAngka(rusakBerat)} Berat
           </span>
         </div>
       </div>

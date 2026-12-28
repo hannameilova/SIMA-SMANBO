@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -56,9 +56,9 @@ function InfoRow({ label, value }) {
   if (value === null || value === undefined || value === "") return null;
 
   return (
-    <div className="flex items-start justify-between gap-6 border-b border-slate-50 py-2.5 last:border-0">
-      <span className="shrink-0 text-xs text-slate-400">{label}</span>
-      <span className="text-right text-xs font-medium text-slate-800">
+    <div className="flex flex-col gap-0.5 border-b border-slate-50 py-2.5 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <span className="shrink-0 text-[11px] text-slate-400 sm:text-xs">{label}</span>
+      <span className="break-words text-xs font-medium text-slate-800 sm:text-right">
         {value}
       </span>
     </div>
@@ -117,40 +117,45 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [drawerPengembalian, setDrawerPengembalian] = useState(false);
 
-  const loadDetail = useCallback(
-    async (signal) => {
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDetail() {
       setLoading(true);
       setError("");
 
       try {
-        const data = await getDetailPeminjaman(idPeminjaman, signal);
+        const data = await getDetailPeminjaman(
+          idPeminjaman,
+          controller.signal
+        );
 
         if (!data) {
           throw new Error("Data peminjaman tidak ditemukan.");
         }
 
-        setDetail(data);
+        if (!controller.signal.aborted) {
+          setDetail(data);
+        }
       } catch (err) {
-        if (err?.name === "AbortError") return;
+        if (controller.signal.aborted || err?.name === "AbortError") return;
 
         setError(err.message || "Gagal mengambil detail transaksi.");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
-    },
-    [idPeminjaman]
-  );
+    }
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    loadDetail(controller.signal);
+    loadDetail();
 
     return () => controller.abort();
-  }, [loadDetail]);
+  }, [idPeminjaman, reloadKey]);
 
   useEffect(() => {
     if (!notice) return;
@@ -176,13 +181,10 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
     };
   }, [drawerPengembalian]);
 
-  async function setelahPengembalian(pesan) {
+  function setelahPengembalian(pesan) {
     setDrawerPengembalian(false);
     setNotice(pesan);
-
-    const controller = new AbortController();
-
-    await loadDetail(controller.signal);
+    setReloadKey((k) => k + 1);
   }
 
   // Loading
@@ -221,7 +223,7 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
 
           <button
             type="button"
-            onClick={() => loadDetail()}
+            onClick={() => setReloadKey((k) => k + 1)}
             className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-300 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
           >
             <RefreshCw size={13} />
@@ -237,7 +239,7 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
   const sudahDikembalikan = detail.status === "dikembalikan";
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
+    <div className="mx-auto w-full max-w-[1500px] px-3.5 py-4 sm:p-6 md:p-8">
       {/* NOTICE */}
       {notice && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700">
@@ -247,19 +249,19 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
       )}
 
       {/* HEADER DETAIL */}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <div className="mb-5 flex flex-col items-stretch justify-between gap-3 sm:mb-6 sm:flex-row sm:items-start sm:gap-4">
+        <div className="min-w-0">
           {/* Tombol kembali */}
           <button
             type="button"
             onClick={() => router.push("/peminjaman")}
-            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600"
+            className="mb-3 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600 sm:mb-4 sm:px-4 sm:py-3"
           >
             <ArrowLeft size={16} />
             Kembali ke Riwayat Peminjaman
           </button>
 
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="break-words text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
             {detail.nama_barang}
           </h1>
 
@@ -279,7 +281,7 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
           <button
             type="button"
             onClick={() => setDrawerPengembalian(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 sm:w-auto"
           >
             <CheckSquare size={15} />
             Catat Pengembalian
@@ -288,10 +290,10 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
       </div>
 
       {/* KONTEN UTAMA */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
         {/* Kolom Kiri: Informasi Peminjaman */}
         <div className="lg:col-span-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <h2 className="mb-4 text-sm font-bold text-slate-900">
               Informasi Peminjaman
             </h2>
@@ -370,7 +372,7 @@ export default function DetailPeminjamanView({ idPeminjaman }) {
 
         {/* Kolom Kanan: Timeline */}
         <div>
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <h2 className="mb-5 text-sm font-bold text-slate-900">
               Riwayat Transaksi
             </h2>

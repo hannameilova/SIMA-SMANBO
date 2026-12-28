@@ -81,8 +81,13 @@ export default function DataAsetPanel({
   const [summaryAset, setSummaryAset] = useState(null);
   const [dataLokasi, setDataLokasi] = useState([]);
 
+  const isCreateFromSignal = !drawerOpen && openCreateSignal > 0;
+  const activeDrawerOpen = drawerOpen || isCreateFromSignal;
+  const activeDrawerMode = isCreateFromSignal ? "create" : drawerMode;
+  const activeSelectedAset = isCreateFromSignal ? null : selectedAset;
+
   useEffect(() => {
-    const isAnyModalOpen = drawerOpen || deleteModalOpen;
+    const isAnyModalOpen = activeDrawerOpen || deleteModalOpen;
 
     if (!isAnyModalOpen) return;
 
@@ -96,16 +101,7 @@ export default function DataAsetPanel({
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousHtmlOverflow;
     };
-  }, [drawerOpen, deleteModalOpen]);
-
-  useEffect(() => {
-    if (openCreateSignal > 0) {
-      setDrawerMode("create");
-      setSelectedAset(null);
-      setNotice("");
-      setDrawerOpen(true);
-    }
-  }, [openCreateSignal]);
+  }, [activeDrawerOpen, deleteModalOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -191,20 +187,17 @@ export default function DataAsetPanel({
   );
 
   const totalPages = Math.max(1, Math.ceil(sortedAset.length / pageSize));
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  const safePage = Math.min(page, totalPages);
 
   const dataHalaman = sortedAset.slice(
-    (page - 1) * pageSize,
-    page * pageSize
+    (safePage - 1) * pageSize,
+    safePage * pageSize
   );
 
   const awal =
-    sortedAset.length === 0 ? 0 : (page - 1) * pageSize + 1;
+    sortedAset.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
 
-  const akhir = Math.min(page * pageSize, sortedAset.length);
+  const akhir = Math.min(safePage * pageSize, sortedAset.length);
 
   function mulaiMemuatFilter() {
     setPage(1);
@@ -251,9 +244,9 @@ export default function DataAsetPanel({
     setNotice("");
 
     try {
-      const isEdit = drawerMode === "edit";
+      const isEdit = activeDrawerMode === "edit";
       const response = await apiRequest(
-        isEdit ? `/aset/${selectedAset.id_barang}` : "/aset",
+        isEdit ? `/aset/${activeSelectedAset.id_barang}` : "/aset",
         {
           method: isEdit ? "PATCH" : "POST",
           body: JSON.stringify(payload),
@@ -272,6 +265,7 @@ export default function DataAsetPanel({
 
       setDrawerOpen(false);
       setSelectedAset(null);
+      setOpenCreateSignal?.(0);
     } catch (err) {
       setNotice("");
       throw err;
@@ -326,49 +320,49 @@ export default function DataAsetPanel({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold tracking-wider text-slate-400">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold tracking-wider text-slate-400 sm:text-xs">
             TOTAL JENIS BARANG
           </p>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:mt-3 sm:text-3xl">
             {summary ? formatAngka(summary.total_jenis_barang) : "—"}
           </p>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-1.5 text-[11px] leading-4 text-slate-500 sm:mt-2 sm:text-xs">
             Kategori Habis &amp; Tidak Habis Pakai
           </p>
         </article>
 
-        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold tracking-wider text-slate-400">
+        <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold tracking-wider text-slate-400 sm:text-xs">
             TOTAL UNIT FISIK
           </p>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:mt-3 sm:text-3xl">
             {summary ? formatAngka(summary.total_unit_fisik) : "—"}
-            <span className="ml-1 text-sm font-medium text-slate-400">Unit</span>
+            <span className="ml-1 text-xs font-medium text-slate-400 sm:text-sm">Unit</span>
           </p>
-          <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            Tersebar di seluruh area sekolah
-            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 sm:mt-2 sm:gap-2 sm:text-xs">
+            <span className="hidden sm:inline">Tersebar di seluruh area sekolah</span>
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 sm:text-xs">
               {summary ? `${formatAngka(summary.total_ruangan)} Ruangan` : "—"}
             </span>
           </p>
         </article>
 
-        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold tracking-wider text-slate-400">
-            KONDISI BAIK (SIAP PAKAI)
+        <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold tracking-wider text-slate-400 sm:text-xs">
+            KONDISI BAIK
           </p>
-          <div className="mt-3 flex items-end justify-between gap-3">
-            <p className="text-3xl font-bold tracking-tight text-emerald-600">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-1 sm:mt-3 sm:gap-3">
+            <p className="text-2xl font-bold tracking-tight text-emerald-600 sm:text-3xl">
               {summary ? formatAngka(summary.total_kondisi_baik) : "—"}
-              <span className="ml-1 text-sm font-medium text-slate-400">Unit</span>
+              <span className="ml-1 text-xs font-medium text-slate-400 sm:text-sm">Unit</span>
             </p>
-            <p className="mb-1 text-xs font-semibold text-slate-500">
+            <p className="mb-0.5 text-[10px] font-semibold text-slate-500 sm:mb-1 sm:text-xs">
               {summary ? `${summary.persentase_layak}% Layak` : "—"}
             </p>
           </div>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100 sm:mt-3">
             <div
               className="h-full rounded-full bg-emerald-500"
               style={{ width: `${summary?.persentase_layak || 0}%` }}
@@ -376,26 +370,26 @@ export default function DataAsetPanel({
           </div>
         </article>
 
-        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold tracking-wider text-slate-400">
+        <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold tracking-wider text-slate-400 sm:text-xs">
             PERLU PERBAIKAN
           </p>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-orange-500">
+          <p className="mt-2 text-2xl font-bold tracking-tight text-orange-500 sm:mt-3 sm:text-3xl">
             {summary ? formatAngka(summary.total_perlu_perbaikan) : "—"}
-            <span className="ml-1 text-sm font-medium text-slate-400">Unit</span>
+            <span className="ml-1 text-xs font-medium text-slate-400 sm:text-sm">Unit</span>
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
-              {summary ? `${formatAngka(summary.total_rusak_ringan)} Rusak Ringan` : "—"}
+          <div className="mt-2 flex flex-wrap gap-1 sm:mt-3 sm:gap-2">
+            <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 sm:px-2 sm:text-xs">
+              {summary ? `${formatAngka(summary.total_rusak_ringan)} Ringan` : "—"}
             </span>
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
-              {summary ? `${formatAngka(summary.total_rusak_berat)} Rusak Berat` : "—"}
+            <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 sm:px-2 sm:text-xs">
+              {summary ? `${formatAngka(summary.total_rusak_berat)} Berat` : "—"}
             </span>
           </div>
         </article>
       </div>
 
-      <div className="mt-5 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center">
+      <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:mt-5 md:flex-row md:items-center md:gap-3">
         <div className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3">
           <Search size={16} className="shrink-0 text-slate-400" />
           <input
@@ -406,54 +400,56 @@ export default function DataAsetPanel({
               setLoading(true);
               setListError("");
             }}
-            placeholder="Cari kode atau nama barang (misal: INF-PRJ, Laptop, Kursi)..."
+            placeholder="Cari kode atau nama barang..."
             aria-label="Cari kode atau nama barang"
-            className="w-full bg-transparent py-3 text-xs outline-none"
+            className="w-full bg-transparent py-2.5 text-xs outline-none sm:py-3"
           />
         </div>
 
-        <select
-          value={lokasi}
-          onChange={(event) => {
-            setLokasi(event.target.value);
-            setPage(1);
-            setLoading(true);
-            setListError("");
-          }}
-          aria-label="Filter lokasi"
-          className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-xs outline-none focus:border-blue-500"
-        >
-          <option value="">Semua Lokasi</option>
-          {lokasiOptions.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.nama_lokasi}
-            </option>
-          ))}
-        </select>
+        <div className="grid grid-cols-2 gap-2 md:contents">
+          <select
+            value={lokasi}
+            onChange={(event) => {
+              setLokasi(event.target.value);
+              setPage(1);
+              setLoading(true);
+              setListError("");
+            }}
+            aria-label="Filter lokasi"
+            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2.5 text-xs outline-none focus:border-blue-500 sm:px-3 sm:py-3"
+          >
+            <option value="">Semua Lokasi</option>
+            {lokasiOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.nama_lokasi}
+              </option>
+            ))}
+          </select>
 
-        <select
-          value={kategori}
-          onChange={(event) => {
-            setKategori(event.target.value);
-            setPage(1);
-            setLoading(true);
-            setListError("");
-          }}
-          aria-label="Filter kategori"
-          className="rounded-lg border border-slate-200 bg-white px-3 py-3 text-xs outline-none focus:border-blue-500"
-        >
-          <option value="">Semua Kategori</option>
-          {kategoriOptions.map((value) => (
-            <option key={value} value={value}>
-              {labelKategori(value)}
-            </option>
-          ))}
-        </select>
+          <select
+            value={kategori}
+            onChange={(event) => {
+              setKategori(event.target.value);
+              setPage(1);
+              setLoading(true);
+              setListError("");
+            }}
+            aria-label="Filter kategori"
+            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-2.5 text-xs outline-none focus:border-blue-500 sm:px-3 sm:py-3"
+          >
+            <option value="">Semua Kategori</option>
+            {kategoriOptions.map((value) => (
+              <option key={value} value={value}>
+                {labelKategori(value)}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <button
           type="button"
           onClick={resetFilter}
-          className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-600 transition-colors hover:border-blue-300 hover:bg-blue-100 hover:text-blue-700"
+          className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-600 transition-colors hover:border-blue-300 hover:bg-blue-100 hover:text-blue-700 sm:py-3"
         >
           Reset
         </button>
@@ -474,20 +470,118 @@ export default function DataAsetPanel({
         </div>
       )}
 
-      <section className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {loading && (
-          <p className="py-3 text-sm text-slate-500 text-center">
-            Memuat data aset...
-          </p>
-        )}
+      <section className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:mt-5">
+        {/* KARTU DATA ASET (MOBILE) */}
+        <div className="divide-y divide-slate-100 md:hidden">
+          {loading ? (
+            <div className="space-y-3 p-3.5">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="h-32 animate-pulse rounded-xl border border-slate-100 bg-slate-50"
+                />
+              ))}
+            </div>
+          ) : listError ? (
+            <div className="px-4 py-10 text-center">
+              <p role="alert" className="text-xs font-medium text-red-700">
+                {listError}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setRefreshVersion((value) => value + 1);
+                }}
+                className="mt-3 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : dataHalaman.length === 0 ? (
+            <div className="px-4 py-12 text-center">
+              <p className="text-sm font-semibold text-slate-700">
+                Belum ada data aset
+              </p>
+              <p className="mt-1.5 text-xs text-slate-500">
+                Coba ubah pencarian, filter, atau tambahkan aset baru.
+              </p>
+            </div>
+          ) : (
+            dataHalaman.map((item) => {
+              const habisPakai = item.kategori === "habis_pakai";
 
-        {listError && (
-          <p className="py-3 text-sm text-red-600">
-            Gagal memuat data aset: {listError}
-          </p>
-        )}
+              return (
+                <article key={item.id_barang} className="p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-block whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-blue-700">
+                      {item.kode_barang}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                        habisPakai
+                          ? "bg-fuchsia-50 text-fuchsia-700"
+                          : "bg-sky-50 text-sky-700"
+                      }`}
+                    >
+                      {labelKategori(item.kategori)}
+                    </span>
+                  </div>
 
-        <div className="overflow-x-auto">
+                  <h3 className="mt-2 break-words text-sm font-bold leading-snug text-slate-900">
+                    {item.nama_barang}
+                  </h3>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                    <div>
+                      <span className="text-[10px] text-slate-400">Total Jumlah</span>
+                      <p className="font-semibold text-slate-800">
+                        {item.total_jumlah} {item.satuan || "Unit"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400">Sebaran</span>
+                      <p className="font-semibold text-slate-800">
+                        {item.total_lokasi} Lokasi
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <Link
+                      href={`/master-inventaris/${item.id_barang}`}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:border-blue-300 hover:text-blue-700"
+                    >
+                      <Eye size={13} />
+                      <span>Detail</span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => bukaEdit(item)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:border-blue-300 hover:text-blue-700"
+                    >
+                      <Pencil size={13} />
+                      <span>Edit</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => bukaHapus(item)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={13} />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        {/* TABEL DATA ASET (TABLET & DESKTOP) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[860px] text-left">
             <thead className="bg-slate-50">
               <tr>
@@ -555,7 +649,7 @@ export default function DataAsetPanel({
                   return (
                     <tr key={item.id_barang} className="hover:bg-slate-50">
                       <td className="border-b border-slate-100 px-5 py-4 text-center">
-                        <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold tracking-wide text-blue-700">
+                        <span className="inline-block whitespace-nowrap rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold tracking-wide text-blue-700">
                           {item.kode_barang}
                         </span>
                       </td>
@@ -625,7 +719,7 @@ export default function DataAsetPanel({
           </table>
         </div>
 
-        <footer className="flex flex-col gap-4 border-t border-slate-100 px-5 py-4 text-xs text-slate-500 md:flex-row md:items-center md:justify-between">
+        <footer className="flex flex-col gap-3 border-t border-slate-100 px-3.5 py-3.5 text-xs text-slate-500 sm:px-5 sm:py-4 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="jumlah-baris-aset">
               Baris per halaman:
@@ -652,17 +746,17 @@ export default function DataAsetPanel({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center justify-center gap-1">
             <button
               type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((value) => value - 1)}
+              disabled={safePage <= 1}
+              onClick={() => setPage(Math.max(1, safePage - 1))}
               className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40"
             >
               &lt; Sebelumnya
             </button>
 
-            {pageNumbers(page, totalPages).map((nomor, index) =>
+            {pageNumbers(safePage, totalPages).map((nomor, index) =>
               nomor === "..." ? (
                 <span key={`ellipsis-${index}`} className="px-2">
                   ...
@@ -672,9 +766,9 @@ export default function DataAsetPanel({
                   key={nomor}
                   type="button"
                   onClick={() => setPage(nomor)}
-                  aria-current={page === nomor ? "page" : undefined}
+                  aria-current={safePage === nomor ? "page" : undefined}
                   className={`min-w-8 rounded-lg border px-3 py-2 ${
-                    page === nomor
+                    safePage === nomor
                       ? "border-blue-600 bg-blue-600 text-white"
                       : "border-slate-200 hover:bg-slate-50"
                   }`}
@@ -686,8 +780,8 @@ export default function DataAsetPanel({
 
             <button
               type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((value) => value + 1)}
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(Math.min(totalPages, safePage + 1))}
               className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40"
             >
               Berikutnya &gt;
@@ -710,7 +804,7 @@ export default function DataAsetPanel({
               className="flex min-h-0 flex-1 flex-col"
             >
               {/* HEADER */}
-              <div className="shrink-0 border-b border-slate-200 px-6 py-5">
+              <div className="shrink-0 border-b border-slate-200 px-4 py-4 sm:px-6 sm:py-5">
                 <div className="flex items-center justify-between">
                   <h2
                     id="delete-asset-title"
@@ -739,7 +833,7 @@ export default function DataAsetPanel({
               </div>
 
               {/* FORM */}
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-6">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
                 {/* INFORMASI ASET */}
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -919,16 +1013,16 @@ export default function DataAsetPanel({
       )}
 
       <AssetDrawer
-        open={drawerOpen}
-        mode={drawerMode}
-        initialData={selectedAset}
+        open={activeDrawerOpen}
+        mode={activeDrawerMode}
+        initialData={activeSelectedAset}
         lokasiOptions={lokasiOptions}
         saving={saving}
         onClose={() => {
           if (saving) return;
           setDrawerOpen(false);
           setSelectedAset(null);
-          setOpenCreateSignal(0);
+          setOpenCreateSignal?.(0);
         }}
         onSave={simpanAset}
       />

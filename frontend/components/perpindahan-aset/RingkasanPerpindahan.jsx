@@ -18,7 +18,7 @@ function StatSkeletonCard() {
 export default function RingkasanPerpindahan({ statistik, loading = false }) {
   if (loading) {
     return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatSkeletonCard />
         <StatSkeletonCard />
         <StatSkeletonCard />
@@ -50,26 +50,26 @@ export default function RingkasanPerpindahan({ statistik, loading = false }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
       {cards.map((card) => (
         <div
           key={card.judul}
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
         >
-          <p className="text-[11px] font-bold tracking-wider text-slate-400">
+          <p className="text-[10px] font-bold tracking-wider text-slate-400 sm:text-[11px]">
             {card.judul}
           </p>
 
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-slate-900">
+          <div className="mt-1.5 flex items-baseline gap-1.5 sm:mt-2 sm:gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
               {card.angka}
             </span>
-            <span className="text-xs font-medium text-slate-500">
+            <span className="text-[11px] font-medium text-slate-500 sm:text-xs">
               {card.satuan}
             </span>
           </div>
 
-          <p className="mt-2 text-xs text-slate-500">{card.keterangan}</p>
+          <p className="mt-1.5 text-[11px] text-slate-500 sm:mt-2 sm:text-xs">{card.keterangan}</p>
         </div>
       ))}
     </div>

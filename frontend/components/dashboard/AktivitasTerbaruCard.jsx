@@ -7,10 +7,10 @@ export default function AktivitasTerbaruCard({ aktivitas = [] }) {
   const list = Array.isArray(aktivitas) ? aktivitas : [];
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-6 shadow-xs">
+    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
       <div>
         <div className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="text-sm font-bold text-slate-900 sm:text-base">
             Aktivitas Terbaru
           </h2>
           <Link

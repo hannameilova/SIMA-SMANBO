@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { Eye, AlertCircle, Clock, MapPin } from "lucide-react";
+import { Eye, AlertCircle, CheckCircle2, Clock, MapPin } from "lucide-react";
 import {
   formatTanggalPendek,
   isTerlambat,
@@ -26,7 +26,20 @@ function BadgeKategori({ kategori }) {
   );
 }
 
-function InfoBatas({ item }) {
+function InfoBatas({ item, tab }) {
+  if (tab === "dikembalikan") {
+    return (
+      <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+        <CheckCircle2 size={13} className="shrink-0 text-emerald-500" />
+        <span>
+          {formatTanggalPendek(
+            item.tanggal_pengembalian || item.batas_pengembalian
+          )}
+        </span>
+      </div>
+    );
+  }
+
   const terlambat = isTerlambat(item);
 
   return (
@@ -113,7 +126,7 @@ function SkeletonMobile() {
   ));
 }
 
-function KartuTransaksi({ item }) {
+function KartuTransaksi({ item, tab }) {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4">
       {/* ID Transaksi */}
@@ -135,7 +148,9 @@ function KartuTransaksi({ item }) {
         </p>
 
         <p className="mt-1 text-xs text-slate-500">
-          Jumlah dipinjam: {item.jumlah_pinjam} Unit
+          {tab === "dikembalikan"
+            ? `Jumlah dikembalikan: ${item.jumlah_pinjam} Unit`
+            : `Jumlah dipinjam: ${item.jumlah_pinjam} Unit`}
         </p>
       </div>
 
@@ -181,9 +196,11 @@ function KartuTransaksi({ item }) {
 
         <div>
           <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Batas Pengembalian
+            {tab === "dikembalikan"
+              ? "Waktu Pengembalian"
+              : "Batas Pengembalian"}
           </p>
-          <InfoBatas item={item} />
+          <InfoBatas item={item} tab={tab} />
         </div>
       </div>
     </article>
@@ -219,7 +236,9 @@ export default function PeminjamanTabel({ data, loading, tab }) {
                 "NAMA BARANG",
                 "PEMINJAM",
                 "LOKASI PAKAI",
-                "BATAS PENGEMBALIAN",
+                tab === "dikembalikan"
+                  ? "WAKTU PENGEMBALIAN"
+                  : "BATAS PENGEMBALIAN",
                 "AKSI",
               ].map((judul) => (
                 <th
@@ -258,7 +277,9 @@ export default function PeminjamanTabel({ data, loading, tab }) {
                     </p>
 
                     <p className="mt-1 text-[11px] leading-4 text-slate-500">
-                      Dipinjam: {item.jumlah_pinjam} Unit
+                      {tab === "dikembalikan"
+                        ? `Dikembalikan: ${item.jumlah_pinjam} Unit`
+                        : `Dipinjam: ${item.jumlah_pinjam} Unit`}
                     </p>
                   </td>
 
@@ -294,9 +315,9 @@ export default function PeminjamanTabel({ data, loading, tab }) {
                     </div>
                   </td>
 
-                  {/* Batas Pengembalian */}
+                  {/* Batas / Waktu Pengembalian */}
                   <td className="border-b border-slate-100 px-3 py-4">
-                    <InfoBatas item={item} />
+                    <InfoBatas item={item} tab={tab} />
                   </td>
 
                   {/* Aksi */}
@@ -328,6 +349,7 @@ export default function PeminjamanTabel({ data, loading, tab }) {
             <KartuTransaksi
               key={item.id_peminjaman}
               item={item}
+              tab={tab}
             />
           ))
         )}

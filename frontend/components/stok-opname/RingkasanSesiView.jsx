@@ -299,7 +299,7 @@ export default function RingkasanSesiView({ idOpname }) {
                   <span>
                     Auditor:{" "}
                     <strong className="font-semibold text-slate-700">
-                      {pengguna?.nama ?? "—"}
+                      {data.sesi.nama_petugas || pengguna?.nama || "—"}
                     </strong>
                   </span>
 
@@ -381,13 +381,31 @@ export default function RingkasanSesiView({ idOpname }) {
                   )}
               </section>
 
-              {/* Tabel Rincian Barang */}
+              {/* Tabel & Kartu Rincian Barang */}
               <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-6 sm:py-5">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-slate-900 sm:text-base">
                   Rincian Barang ({formatAngka(baris.length)})
                 </h2>
 
-                <div className="mt-3.5 overflow-x-auto rounded-xl border border-slate-200">
+                {/* Kartu Mobile */}
+                <div className="mt-3.5 space-y-3 md:hidden">
+                  {baris.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500">
+                      Tidak ada data barang pada sesi stok opname ini.
+                    </p>
+                  ) : (
+                    baris.map((item, index) => (
+                      <RingkasanBarangMobileCard
+                        key={item.key}
+                        nomor={index + 1}
+                        item={item}
+                      />
+                    ))
+                  )}
+                </div>
+
+                {/* Tabel Desktop */}
+                <div className="mt-3.5 hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
                   <table className="w-full min-w-[820px] border-collapse text-left">
                     <thead>
                       <tr className="bg-[#f8fafc] text-xs font-semibold text-slate-500">
@@ -582,13 +600,13 @@ export default function RingkasanSesiView({ idOpname }) {
 function RingkasanAngka({ label, nilai, warna, className = "" }) {
   return (
     <div
-      className={`rounded-xl border border-slate-200/80 bg-[#f8fafc] px-4 py-3.5 ${className}`}
+      className={`rounded-xl border border-slate-200/80 bg-[#f8fafc] px-3.5 py-3 sm:px-4 sm:py-3.5 ${className}`}
     >
-      <p className={`text-2xl font-extrabold leading-none ${warna}`}>
+      <p className={`text-xl font-extrabold leading-none sm:text-2xl ${warna}`}>
         {formatAngka(nilai)}
       </p>
 
-      <p className="mt-1.5 text-xs font-medium text-slate-500">{label}</p>
+      <p className="mt-1.5 text-[11px] font-medium text-slate-500 sm:text-xs">{label}</p>
     </div>
   );
 }
@@ -623,6 +641,107 @@ function adaPerubahanKondisi(kondisi) {
     }
     return Number(item.sesudah ?? 0) !== Number(item.sebelum ?? 0);
   });
+}
+
+function RingkasanBarangMobileCard({ nomor, item }) {
+  const { barang, pengadaan } = item;
+
+  const belumDiperiksa = pengadaan.status_pemeriksaan === "belum_diperiksa";
+  const adaPerubahan =
+    pengadaan.status_pemeriksaan === "ada_temuan" ||
+    adaPerubahanKondisi(pengadaan.kondisi) ||
+    (pengadaan.selisih_jumlah !== null && pengadaan.selisih_jumlah !== 0);
+
+  const statusLabel = belumDiperiksa
+    ? "Belum Diperiksa"
+    : adaPerubahan
+      ? "Ada Perubahan"
+      : "Sesuai";
+
+  const statusBadgeClass = belumDiperiksa
+    ? "border border-slate-200 bg-slate-100 text-slate-600"
+    : adaPerubahan
+      ? "border border-amber-200/80 bg-amber-50 text-amber-800"
+      : "border border-emerald-200/80 bg-emerald-50 text-emerald-700";
+
+  const kategoriLabel = formatKategoriBarang(barang.kategori);
+
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold text-slate-400">
+            #{nomor} • {kategoriLabel} ({pengadaan.tahun_pengadaan})
+          </p>
+          <h3 className="mt-0.5 break-words text-xs font-bold leading-5 text-slate-900">
+            {barang.nama_barang}
+          </h3>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass}`}
+        >
+          {statusLabel}
+        </span>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+        <span className="text-slate-500">
+          Total Fisik:{" "}
+          <strong className="font-bold text-slate-900">
+            {pengadaan.jumlah_sesudah === null
+              ? "—"
+              : `${formatAngka(pengadaan.jumlah_sesudah)} Unit`}
+          </strong>
+        </span>
+        <PerubahanUnitBadge
+          belumDiperiksa={belumDiperiksa}
+          selisih={pengadaan.selisih_jumlah}
+        />
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+        <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 px-1.5 py-2">
+          <p className="text-[10px] font-semibold text-emerald-700">Baik</p>
+          <div className="mt-1">
+            <KondisiBadge
+              belumDiperiksa={belumDiperiksa}
+              kondisi={pengadaan.kondisi?.baik}
+              jenis="baik"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-amber-100 bg-amber-50/50 px-1.5 py-2">
+          <p className="text-[10px] font-semibold text-amber-700">R. Ringan</p>
+          <div className="mt-1">
+            <KondisiBadge
+              belumDiperiksa={belumDiperiksa}
+              kondisi={pengadaan.kondisi?.rusak_ringan}
+              jenis="rusak_ringan"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-rose-100 bg-rose-50/50 px-1.5 py-2">
+          <p className="text-[10px] font-semibold text-rose-700">R. Berat</p>
+          <div className="mt-1">
+            <KondisiBadge
+              belumDiperiksa={belumDiperiksa}
+              kondisi={pengadaan.kondisi?.rusak_berat}
+              jenis="rusak_berat"
+            />
+          </div>
+        </div>
+      </div>
+
+      {pengadaan.catatan?.trim() && (
+        <p className="mt-2.5 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[11px] leading-4 text-slate-600">
+          <span className="font-semibold text-slate-700">Catatan:</span>{" "}
+          {pengadaan.catatan.trim()}
+        </p>
+      )}
+    </article>
+  );
 }
 
 function RingkasanBarangRow({ nomor, item }) {

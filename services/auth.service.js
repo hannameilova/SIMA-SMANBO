@@ -69,6 +69,7 @@ function signUserToken(user) {
     {
       id: user.id,
       nip: user.nip,
+      nama: user.nama,
       role: user.role,
     },
     process.env.JWT_SECRET,
@@ -79,11 +80,20 @@ function signUserToken(user) {
 }
 
 const login = async (nip, password) => {
+  const cleanNip = typeof nip === "string" ? nip.trim() : "";
+
+  if (!cleanNip || typeof password !== "string" || password.length === 0) {
+    throw createHttpError(
+      "NIP dan password wajib diisi dengan format teks yang valid.",
+      400
+    );
+  }
+
   await ensureFotoProfilColumn();
 
   const [users] = await db.query(
     "SELECT * FROM users WHERE nip = ? AND is_active = 1",
-    [nip]
+    [cleanNip]
   );
 
   if (users.length === 0) {
@@ -124,8 +134,8 @@ const getMe = async (userId) => {
 const updateProfile = async (userId, { nama, nip }) => {
   await ensureFotoProfilColumn();
 
-  const trimmedNama = String(nama ?? "").trim();
-  const trimmedNip = String(nip ?? "").trim();
+  const trimmedNama = typeof nama === "string" ? nama.trim() : "";
+  const trimmedNip = typeof nip === "string" ? nip.trim() : "";
 
   if (!trimmedNama) {
     throw createHttpError("Nama lengkap wajib diisi.", 400);
@@ -231,7 +241,10 @@ const getAvatarByUserId = async (userId) => {
   }
 
   return {
-    mimeType: match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1],
+    mimeType:
+      match[1].toLowerCase() === "image/jpg"
+        ? "image/jpeg"
+        : match[1].toLowerCase(),
     buffer: Buffer.from(match[2], "base64"),
   };
 };
@@ -240,11 +253,18 @@ const changePassword = async (
   userId,
   { currentPassword, newPassword, confirmPassword }
 ) => {
-  if (!currentPassword || !newPassword || !confirmPassword) {
+  if (
+    typeof currentPassword !== "string" ||
+    !currentPassword ||
+    typeof newPassword !== "string" ||
+    !newPassword ||
+    typeof confirmPassword !== "string" ||
+    !confirmPassword
+  ) {
     throw createHttpError("Semua field password wajib diisi.", 400);
   }
 
-  if (String(newPassword).length < 8) {
+  if (newPassword.length < 8) {
     throw createHttpError("Password baru minimal 8 karakter.", 400);
   }
 

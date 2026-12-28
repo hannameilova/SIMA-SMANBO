@@ -215,13 +215,6 @@ export default function RiwayatPerpindahanView() {
     return filteredRiwayat.slice(start, start + pageSize);
   }, [filteredRiwayat, safePage, pageSize]);
 
-  // Pastikan halaman tetap valid setelah data berubah
-  useEffect(() => {
-    if (page > totalPages) {
-      setPage(totalPages);
-    }
-  }, [page, totalPages]);
-
   // Informasi rentang data
   const awal =
     filteredRiwayat.length === 0
@@ -270,7 +263,7 @@ export default function RiwayatPerpindahanView() {
 
   return (
     <div className="min-h-full bg-[#f7f9fc]">
-      <div className="mx-auto w-full max-w-[1500px] px-4 py-6 md:px-8 md:py-7">
+      <div className="mx-auto w-full max-w-[1500px] px-3.5 py-4 sm:px-5 sm:py-6 md:px-8 md:py-7">
         {/* Header Halaman */}
         <PerpindahanAsetHeader
           judul="Perpindahan Aset"
@@ -304,7 +297,7 @@ export default function RiwayatPerpindahanView() {
         {/* Ringkasan Statistik */}
         <section
           aria-label="Ringkasan statistik perpindahan"
-          className="mt-6"
+          className="mt-4 sm:mt-6"
         >
           <RingkasanPerpindahan
             statistik={statistik}
@@ -313,7 +306,7 @@ export default function RiwayatPerpindahanView() {
         </section>
 
         {/* Bagian Riwayat Perpindahan */}
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:mt-6 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-slate-900 sm:text-lg">
               Riwayat Perpindahan
@@ -467,7 +460,7 @@ export default function RiwayatPerpindahanView() {
                   type="button"
                   disabled={safePage <= 1 || loading}
                   onClick={() =>
-                    setPage((p) => Math.max(1, p - 1))
+                    setPage(Math.max(1, safePage - 1))
                   }
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -499,7 +492,7 @@ export default function RiwayatPerpindahanView() {
                   type="button"
                   disabled={safePage >= totalPages || loading}
                   onClick={() =>
-                    setPage((p) => Math.min(totalPages, p + 1))
+                    setPage(Math.min(totalPages, safePage + 1))
                   }
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                 >

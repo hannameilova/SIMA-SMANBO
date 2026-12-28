@@ -34,22 +34,22 @@ export default function KondisiDonutCard({ distribusi, dipinjamCount = 0, isSarp
   const dashBerat = pBerat * circumference;
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-6 shadow-xs">
+    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
       {/* HEADER */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-slate-900">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
+        <h2 className="text-sm font-bold text-slate-900 sm:text-base">
           Distribusi Kondisi Barang
         </h2>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 sm:px-3 sm:text-[11px]">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           {baik.persentase}% Layak Pakai
         </span>
       </div>
 
       {/* DONUT & LEGEND */}
-      <div className="my-auto grid grid-cols-1 items-center gap-6 sm:grid-cols-2">
+      <div className="my-auto grid grid-cols-1 items-center gap-5 sm:grid-cols-2 sm:gap-6">
         {/* SVG DONUT */}
-        <div className="relative mx-auto flex h-44 w-44 items-center justify-center">
+        <div className="relative mx-auto flex h-36 w-36 items-center justify-center sm:h-44 sm:w-44">
           <svg className="h-full w-full -rotate-90" viewBox="0 0 150 150">
             <circle
               cx="75"

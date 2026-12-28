@@ -22,6 +22,16 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Menangani body JSON yang tidak valid
+app.use((err, req, res, next) => {
+  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+    return res.status(400).json({
+      message: "Format payload JSON tidak valid.",
+    });
+  }
+  return next(err);
+});
+
 // Autentikasi
 app.use("/auth", authRoutes);
 
@@ -33,7 +43,7 @@ app.use(
   dashboardRoutes
 );
 
-// Data lokasi hanya untuk Sarpras
+// Data lokasi hanya untuk Wakasek Sarpras
 app.use(
   "/lokasi",
   authenticate,
@@ -41,7 +51,7 @@ app.use(
   lokasiRoutes
 );
 
-// Modul Stok Opname hanya untuk Sarpras
+// Modul Stok Opname hanya untuk Wakasek Sarpras
 app.use(
   "/stok-opname",
   authenticate,
@@ -49,18 +59,7 @@ app.use(
   stokOpnameRoutes
 );
 
-// Master aset hanya untuk Sarpras,
-const authorizeAset = (req, res, next) => {
-  if (req.user.role === "Wakasek Sarpras") {
-    return next();
-  }
-
-  return res.status(403).json({
-    message: "Anda tidak memiliki akses ke modul Master Inventaris.",
-  });
-};
-
-// Modul Perpindahan Aset hanya untuk Sarpras
+// Modul Perpindahan Aset hanya untuk Wakasek Sarpras
 app.use(
   "/perpindahan-aset",
   authenticate,
@@ -68,7 +67,7 @@ app.use(
   perpindahanAsetRoutes
 );
 
-// Modul Peminjaman hanya untuk Sarpras dan TU
+// Modul Peminjaman untuk Wakasek Sarpras dan Tata Usaha
 app.use(
   "/peminjaman",
   authenticate,
@@ -83,7 +82,7 @@ app.use(
   pengembalianRoutes
 );
 
-// Riwayat aktivitas hanya untuk Sarpras
+// Riwayat aktivitas hanya untuk Wakasek Sarpras
 app.use(
   "/riwayat-aktivitas",
   authenticate,
@@ -91,10 +90,11 @@ app.use(
   riwayatAktivitasRoutes
 );
 
+// Master aset hanya untuk Wakasek Sarpras
 app.use(
   "/aset",
   authenticate,
-  authorizeAset,
+  authorize("Wakasek Sarpras"),
   asetRoutes
 );
 
@@ -109,22 +109,22 @@ app.get(
   authenticate,
   authorize("Wakasek Sarpras"),
   async (req, res) => {
-  try {
-    const [rows] = await db.query("SELECT 1 AS hasil");
+    try {
+      const [rows] = await db.query("SELECT 1 AS hasil");
 
-    res.json({
-      message: "Database berhasil terhubung!",
-      data: rows,
-    });
-  } catch (error) {
-    console.error("Database error:", error.message);
+      res.json({
+        message: "Database berhasil terhubung!",
+        data: rows,
+      });
+    } catch (error) {
+      console.error("Database error:", error.message);
 
-    res.status(500).json({
-      message: "Database gagal terhubung.",
-      error: error.message,
-    });
+      res.status(500).json({
+        message: "Database gagal terhubung.",
+      });
+    }
   }
-});
+);
 
 const PORT = process.env.PORT || 3000;
 

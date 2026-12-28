@@ -8,7 +8,11 @@ export function getMediaUrl(path) {
     return null;
   }
 
-  if (/^https?:\/\//i.test(path) || path.startsWith("blob:") || path.startsWith("data:")) {
+  if (
+    /^https?:\/\//i.test(path) ||
+    path.startsWith("blob:") ||
+    path.startsWith("data:")
+  ) {
     return path;
   }
 
@@ -81,10 +85,11 @@ export async function loginRequest(nip, password) {
   });
 }
 
-export async function getCurrentUser(token) {
+export async function getCurrentUser(token, signal) {
   return apiRequest("/auth/me", {
     method: "GET",
     token,
+    signal,
   });
 }
 

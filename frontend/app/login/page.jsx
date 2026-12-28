@@ -69,15 +69,13 @@ export default function LoginPage() {
   const router = useRouter();
   const [nip, setNip] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberDevice, setRememberDevice] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(() => isRemembered());
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    setRememberDevice(isRemembered());
-
     if (isAuthenticated()) {
       const currentUser = getUser();
       router.replace(getDefaultRouteByRole(currentUser?.role));
@@ -122,8 +120,8 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#e8eef8] px-4 py-8">
-      <section className="grid w-full max-w-5xl overflow-hidden rounded-lg bg-white shadow-[0_24px_60px_rgba(37,99,235,0.12)] md:grid-cols-2">
+    <main className="flex min-h-dvh items-center justify-center bg-[#e8eef8] px-3.5 py-5 sm:px-4 sm:py-8">
+      <section className="grid w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-[0_24px_60px_rgba(37,99,235,0.12)] sm:rounded-xl md:grid-cols-2">
         <aside className="relative hidden bg-gradient-to-b from-[#3b82f6] via-[#2563eb] to-[#312e81] p-10 text-white md:flex md:flex-col md:justify-between">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.18),transparent_45%)]" />
           <div className="relative z-10">
@@ -157,29 +155,30 @@ export default function LoginPage() {
           </ul>
         </aside>
 
-        <div className="flex flex-col justify-center px-6 py-10 sm:px-12">
+        <div className="flex flex-col justify-center px-5 py-7 sm:px-10 sm:py-10 md:px-12">
           <div className="mx-auto w-full max-w-sm">
-            <div className="mb-6 flex flex-col items-center text-center">
+            <div className="mb-5 flex flex-col items-center text-center sm:mb-6">
               <Image
                 src="/logo-smanbo.png"
                 alt="Lambang SMA Negeri 1 Bojonggede"
                 width={90}
                 height={90}
+                className="h-16 w-16 object-contain sm:h-[88px] sm:w-[88px]"
                 priority
               />
-              <h2 className="mt-4 text-lg font-bold text-[#1d4ed8]">
+              <h2 className="mt-3 text-base font-bold text-[#1d4ed8] sm:mt-4 sm:text-lg">
                 Sistem Manajemen Inventaris (SIMA)
               </h2>
-              <p className="text-sm font-semibold text-slate-700">
+              <p className="text-xs font-semibold text-slate-700 sm:text-sm">
                 SMA Negeri 1 Bojonggede
               </p>
             </div>
 
-            <div className="mb-6">
-              <h3 className="text-xl font-bold text-slate-900">
+            <div className="mb-5 sm:mb-6">
+              <h3 className="text-lg font-bold text-slate-900 sm:text-xl">
                 Masuk ke Akun Anda
               </h3>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
                 Silakan masuk menggunakan username terdaftar.
               </p>
             </div>
@@ -221,7 +220,7 @@ export default function LoginPage() {
                     value={nip}
                     onChange={(event) => setNip(event.target.value)}
                     placeholder="Masukkan Nomor Induk Pegawai"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-xs text-slate-800 placeholder:text-slate-400 sm:py-3 sm:text-sm"
                   />
                 </div>
               </div>
@@ -251,7 +250,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="Masukkan kata sandi akun"
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-3 pr-11 text-sm text-slate-800 placeholder:text-slate-400"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-3 pr-11 text-xs text-slate-800 placeholder:text-slate-400 sm:py-3 sm:text-sm"
                   />
                   <button
                     type="button"
@@ -293,7 +292,7 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-slate-600">
+              <label className="flex items-center gap-2 text-xs text-slate-600 sm:text-sm">
                 <input
                   type="checkbox"
                   checked={rememberDevice}
@@ -305,7 +304,7 @@ export default function LoginPage() {
 
               {errorMessage ? (
                 <p
-                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 sm:text-sm"
                   role="alert"
                 >
                   {errorMessage}
@@ -313,7 +312,7 @@ export default function LoginPage() {
               ) : null}
 
               {infoMessage ? (
-                <p className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">
+                <p className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700 sm:text-sm">
                   {infoMessage}
                 </p>
               ) : null}
@@ -321,9 +320,9 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="flex w-full items-center justify-center rounded-xl bg-[#2563eb] py-3 text-sm font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-70"
+                className="flex w-full items-center justify-center rounded-xl bg-[#2563eb] py-2.5 text-xs font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-70 sm:py-3 sm:text-sm"
               >
-                {isLoading ? "Memproses..." : "Masuk ke SIM Sarpras →"}
+                {isLoading ? "Memproses..." : "Masuk ke SIMA →"}
               </button>
             </form>
           </div>

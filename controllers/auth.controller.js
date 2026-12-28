@@ -1,4 +1,5 @@
 const authService = require("../services/auth.service");
+const { catatLogAktivitas } = require("../services/logAktivitas.service");
 
 function handleControllerError(res, error, fallbackMessage) {
   const status = error.statusCode || 500;
@@ -12,133 +13,52 @@ function handleControllerError(res, error, fallbackMessage) {
 
 const login = async (req, res) => {
   try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({
+        message: "NIP dan password wajib diisi.",
+      });
+    }
+
     const { nip, password } = req.body;
 
-    const result = await authService.login(nip, password);
+    if (
+      typeof nip !== "string" ||
+      nip.trim().length === 0 ||
+      typeof password !== "string" ||
+      password.length === 0
+    ) {
+      return res.status(400).json({
+        message: "NIP dan password wajib diisi dengan format teks yang valid.",
+      });
+    }
 
-    return res.status(200).json({
+    const result = await authService.login(nip.trim(), password);
+
+    res.status(200).json({
       message: "Login berhasil.",
       token: result.token,
       user: result.user,
     });
   } catch (error) {
-    return handleControllerError(
-      res,
-      error,
-      "Terjadi kesalahan pada server."
-    );
-  }
-};
+    console.error("Login error:", error.message);
 
-const getMe = async (req, res) => {
-  try {
-    const user = await authService.getMe(req.user.id);
-    return res.status(200).json({
-      message: "Token valid.",
-      user,
-    });
-  } catch (error) {
-    return handleControllerError(
-      res,
-      error,
-      "Gagal memuat data pengguna."
-    );
-  }
-};
-
-const updateProfile = async (req, res) => {
-  try {
-    const { nama, nip } = req.body || {};
-    const result = await authService.updateProfile(req.user.id, { nama, nip });
-
-    return res.status(200).json({
-      message: "Profil berhasil diperbarui.",
-      token: result.token,
-      user: result.user,
-    });
-  } catch (error) {
-    return handleControllerError(
-      res,
-      error,
-      "Gagal memperbarui profil."
-    );
-  }
-};
-
-const updateProfilePhoto = async (req, res) => {
-  try {
-    const user = await authService.updateProfilePhoto(req.user.id, req.file);
-
-    return res.status(200).json({
-      message: "Foto profil berhasil diperbarui.",
-      user,
-    });
-  } catch (error) {
-    return handleControllerError(
-      res,
-      error,
-      "Gagal memperbarui foto profil."
-    );
-  }
-};
-
-const deleteProfilePhoto = async (req, res) => {
-  try {
-    const user = await authService.deleteProfilePhoto(req.user.id);
-
-    return res.status(200).json({
-      message: "Foto profil berhasil dihapus.",
-      user,
-    });
-  } catch (error) {
-    return handleControllerError(
-      res,
-      error,
-      "Gagal menghapus foto profil."
-    );
-  }
-};
-
-const getAvatar = async (req, res) => {
-  try {
-    const userId = Number(req.params.id);
-    if (!Number.isInteger(userId) || userId <= 0) {
-      return res.status(404).end();
+    if (error.message === "NIP atau password salah.") {
+      return res.status(401).json({
+        message: error.message,
+      });
     }
 
-    const avatar = await authService.getAvatarByUserId(userId);
-    if (!avatar) {
-      return res.status(404).end();
-    }
-
-    res.setHeader("Content-Type", avatar.mimeType);
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    return res.status(200).send(avatar.buffer);
-  } catch (error) {
-    console.error("Get avatar error:", error.message);
-    return res.status(500).end();
+    return res.status(500).json({
+      message: "Terjadi kesalahan pada server.",
+    });
   }
 };
 
-const changePassword = async (req, res) => {
-  try {
-    const { currentPassword, newPassword, confirmPassword } = req.body || {};
-    await authService.changePassword(req.user.id, {
-      currentPassword,
-      newPassword,
-      confirmPassword,
-    });
-
-    return res.status(200).json({
-      message: "Password berhasil diperbarui.",
-    });
-  } catch (error) {
-    return handleControllerError(
-      res,
-      error,
-      "Gagal memperbarui password."
-    );
-  }
+const getMe = (req, res) => {
+  res.status(200).json({
+    message: "Token valid.",
+    user: req.user,
+  });
 };
 
 module.exports = {

@@ -1,6 +1,7 @@
 const db = require("../config/database");
 const bcrypt = require("bcrypt");
 const asetService = require("../services/aset.service");
+const { catatLogAktivitas } = require("../services/logAktivitas.service");
 
 const normalizeNamaBarang = (value) => {
   if (typeof value !== "string") {
@@ -23,6 +24,10 @@ const validateNamaBarang = (value) => {
 
   if ([...nama].length < 2) {
     return "Nama aset minimal 2 karakter.";
+  }
+
+  if ([...nama].length > 150) {
+    return "Nama aset maksimal 150 karakter.";
   }
 
   if (!/\p{L}/u.test(nama)) {
@@ -148,7 +153,7 @@ const createAset = async (req, res) => {
       id_lokasi,
       jumlah,
       distribusi,
-    } = req.body;
+    } = req.body || {};
 
     // Validasi nama barang
     const errorNama = validateNamaBarang(nama_barang);
@@ -171,17 +176,20 @@ const createAset = async (req, res) => {
       });
     }
 
-    // Validasi tahun pengadaan
+    // Validasi tahun pengadaan (MySQL YEAR mendukung 1901-2155)
     const tahun = Number(tahun_pengadaan);
     const tahunSekarang = new Date().getFullYear();
 
     if (
+      tahun_pengadaan === undefined ||
+      tahun_pengadaan === null ||
+      tahun_pengadaan === "" ||
       !Number.isInteger(tahun) ||
-      tahun < 1900 ||
+      tahun < 1901 ||
       tahun > tahunSekarang
     ) {
       return res.status(400).json({
-        message: "Tahun pengadaan tidak valid.",
+        message: `Tahun pengadaan harus berupa tahun valid antara 1901 dan ${tahunSekarang}.`,
       });
     }
 
@@ -274,6 +282,24 @@ const createAset = async (req, res) => {
       distribusi: distribusiNormalized,
     });
 
+    await catatLogAktivitas({
+      jenis: "kelola_inventaris",
+      aksi: "Tambah Aset Baru",
+      user: req.user,
+      kodeTarget: aset.kode_barang,
+      namaTarget: aset.nama_barang,
+      ringkasan: `Menambahkan aset baru ${aset.nama_barang} (${aset.kode_barang}) sebanyak ${aset.jumlah} unit`,
+      detail: {
+        aksi: "Tambah Aset Baru",
+        kode_barang: aset.kode_barang,
+        nama_barang: aset.nama_barang,
+        kategori: aset.kategori,
+        tahun_pengadaan: aset.tahun_pengadaan,
+        jumlah: aset.jumlah,
+        nama_petugas: req.user?.nama || null,
+      },
+    });
+
     return res.status(201).json({
       message: "Aset berhasil ditambahkan.",
       data: aset,
@@ -282,7 +308,9 @@ const createAset = async (req, res) => {
     console.error("Create aset error:", error.message);
 
     return res.status(error.statusCode || 500).json({
-      message: error.message || "Terjadi kesalahan pada server.",
+      message: error.statusCode
+        ? error.message
+        : "Terjadi kesalahan pada server.",
     });
   }
 };
@@ -328,7 +356,7 @@ const updateAset = async (req, res) => {
       });
     }
 
-    const { nama_barang, kategori } = req.body;
+    const { nama_barang, kategori } = req.body || {};
 
     // Validasi nama barang
     const errorNama = validateNamaBarang(nama_barang);
@@ -363,6 +391,22 @@ const updateAset = async (req, res) => {
       });
     }
 
+    await catatLogAktivitas({
+      jenis: "kelola_inventaris",
+      aksi: "Perbarui Data Aset",
+      user: req.user,
+      kodeTarget: aset.kode_barang,
+      namaTarget: aset.nama_barang,
+      ringkasan: `Memperbarui data aset ${aset.nama_barang} (${aset.kode_barang})`,
+      detail: {
+        aksi: "Perbarui Data Aset",
+        kode_barang: aset.kode_barang,
+        nama_barang: aset.nama_barang,
+        kategori: aset.kategori,
+        nama_petugas: req.user?.nama || null,
+      },
+    });
+
     return res.status(200).json({
       message: "Data aset berhasil diperbarui.",
       data: aset,
@@ -370,8 +414,10 @@ const updateAset = async (req, res) => {
   } catch (error) {
     console.error("Update aset error:", error.message);
 
-    return res.status(500).json({
-      message: error.message || "Terjadi kesalahan pada server.",
+    return res.status(error.statusCode || 500).json({
+      message: error.statusCode
+        ? error.message
+        : "Terjadi kesalahan pada server.",
     });
   }
 };
@@ -390,7 +436,7 @@ const createPengadaanAset = async (req, res) => {
       tahun_pengadaan,
       id_lokasi,
       jumlah,
-    } = req.body;
+    } = req.body || {};
 
     const tahun = Number(tahun_pengadaan);
     const lokasiId = Number(id_lokasi);
@@ -444,6 +490,24 @@ const createPengadaanAset = async (req, res) => {
         jumlah: jumlahBarang,
       }
     );
+
+    await catatLogAktivitas({
+      jenis: "kelola_inventaris",
+      aksi: "Tambah Pengadaan Aset",
+      user: req.user,
+      kodeTarget: pengadaan.kode_barang,
+      namaTarget: pengadaan.nama_barang,
+      ringkasan: `Menambahkan pengadaan ${pengadaan.nama_barang} (+${pengadaan.jumlah_ditambahkan} unit) di ${pengadaan.nama_lokasi}`,
+      detail: {
+        aksi: "Tambah Pengadaan Aset",
+        kode_barang: pengadaan.kode_barang,
+        nama_barang: pengadaan.nama_barang,
+        tahun_pengadaan: pengadaan.tahun_pengadaan,
+        nama_lokasi: pengadaan.nama_lokasi,
+        jumlah: pengadaan.jumlah_ditambahkan,
+        nama_petugas: req.user?.nama || null,
+      },
+    });
 
     return res.status(201).json({
       message: "Pengadaan aset berhasil dicatat.",

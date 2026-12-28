@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -39,24 +39,40 @@ const FORM_AWAL = {
   jumlahBarisMinimum: 21,
 };
 
+const emptySubscribe = () => () => {};
+
+function ambilLabelRuanganDefault(sesi) {
+  const kategori = String(sesi?.kategori_lokasi || "").trim();
+  const lainnya = String(sesi?.kategori_lokasi_lainnya || "").trim();
+
+  if (kategori === "Lainnya" && lainnya) {
+    return lainnya;
+  }
+
+  if (kategori) {
+    return kategori;
+  }
+
+  return "Ruang Kelas";
+}
+
 export default function KartuInventarisReviewView({ idOpname }) {
   const idValid = Number.isSafeInteger(idOpname) && idOpname > 0;
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const [data, setData] = useState(null);
-  const [pengguna, setPengguna] = useState(null);
+  const pengguna = isClient ? getUser() : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [pengaturan, setPengaturan] = useState(FORM_AWAL);
-  const [inisialisasiForm, setInisialisasiForm] = useState(false);
   const [mengunduh, setMengunduh] = useState(false);
   const [pesanSukses, setPesanSukses] = useState("");
   const [pesanGagalPdf, setPesanGagalPdf] = useState("");
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPengguna(getUser());
-  }, []);
 
   useEffect(() => {
     if (!idValid) return;
@@ -72,6 +88,13 @@ export default function KartuInventarisReviewView({ idOpname }) {
 
         if (!controller.signal.aborted) {
           setData(hasil);
+          setPengaturan((prev) => ({
+            ...prev,
+            tahunPelajaran: hitungTahunPelajaranDefault(hasil.sesi),
+            labelRuangan: ambilLabelRuanganDefault(hasil.sesi),
+            namaRuangan: String(hasil.sesi?.nama_lokasi || "").trim(),
+            tempatTanggal: formatTempatTanggalDefault(hasil.sesi, "Bojonggede"),
+          }));
         }
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -90,20 +113,6 @@ export default function KartuInventarisReviewView({ idOpname }) {
 
     return () => controller.abort();
   }, [idOpname, idValid, reloadKey]);
-
-  // Isi nilai default form setelah data sesi berhasil dimuat
-  useEffect(() => {
-    if (!data || inisialisasiForm) return;
-
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPengaturan((prev) => ({
-      ...prev,
-      tahunPelajaran: hitungTahunPelajaranDefault(data.sesi),
-      namaRuangan: String(data.sesi?.nama_lokasi || "").trim(),
-      tempatTanggal: formatTempatTanggalDefault(data.sesi, "Bojonggede"),
-    }));
-    setInisialisasiForm(true);
-  }, [data, inisialisasiForm]);
 
   const hasilPemetaan = useMemo(() => {
     if (!data) {
@@ -155,6 +164,7 @@ export default function KartuInventarisReviewView({ idOpname }) {
     setPengaturan({
       ...FORM_AWAL,
       tahunPelajaran: hitungTahunPelajaranDefault(data.sesi),
+      labelRuangan: ambilLabelRuanganDefault(data.sesi),
       namaRuangan: String(data.sesi?.nama_lokasi || "").trim(),
       tempatTanggal: formatTempatTanggalDefault(data.sesi, "Bojonggede"),
     });
@@ -219,11 +229,11 @@ export default function KartuInventarisReviewView({ idOpname }) {
                 Kembali ke Ringkasan
               </Link>
 
-              <h1 className="mt-2 flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                  <FileText className="h-5 w-5" />
+              <h1 className="mt-2 flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900 sm:gap-2.5 sm:text-2xl">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 sm:h-9 sm:w-9">
+                  <FileText className="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
-                Review Kartu Inventaris Ruang
+                <span>Review Kartu Inventaris Ruang</span>
               </h1>
 
               <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
@@ -233,28 +243,28 @@ export default function KartuInventarisReviewView({ idOpname }) {
             </div>
 
             {data && !loading && !pesanError && (
-              <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0">
                 <button
                   type="button"
                   onClick={handleCetak}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:text-sm"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 sm:px-4 sm:text-sm"
                 >
-                  <Printer className="h-4 w-4" />
-                  Cetak
+                  <Printer className="h-4 w-4 shrink-0" />
+                  <span>Cetak</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
                   disabled={mengunduh}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-sm"
                 >
                   {mengunduh ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                   ) : (
-                    <Download className="h-4 w-4" />
+                    <Download className="h-4 w-4 shrink-0" />
                   )}
-                  {mengunduh ? "Membuat PDF..." : "Download PDF"}
+                  <span>{mengunduh ? "Membuat PDF..." : "Download PDF"}</span>
                 </button>
               </div>
             )}
@@ -632,7 +642,7 @@ export default function KartuInventarisReviewView({ idOpname }) {
 
                 {/* Pratinjau Dokumen A4 */}
                 <section className="min-w-0">
-                  <div className="mb-2 flex items-center justify-between text-xs text-slate-500 print:hidden">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500 print:hidden">
                     <span className="font-semibold text-slate-700">
                       Pratinjau Dokumen (A4 Portrait)
                     </span>
@@ -645,9 +655,13 @@ export default function KartuInventarisReviewView({ idOpname }) {
                     </span>
                   </div>
 
+                  <p className="mb-2 text-[11px] text-slate-400 sm:hidden print:hidden">
+                    Geser pratinjau ke samping untuk melihat seluruh lebar kertas A4.
+                  </p>
+
                   <div className="overflow-x-auto pb-4 print:overflow-visible print:pb-0">
                     <div
-                      className="kartu-inventaris-sheet mx-auto w-full min-w-[680px] max-w-[210mm] rounded-lg border border-slate-200 bg-white px-[15mm] py-[12mm] text-black shadow-md"
+                      className="kartu-inventaris-sheet w-full min-w-[560px] max-w-[210mm] rounded-lg border border-slate-200 bg-white px-[12mm] py-[10mm] text-black shadow-md xl:mx-auto xl:px-[15mm] xl:py-[12mm]"
                       style={{
                         fontFamily: '"Times New Roman", Times, Georgia, serif',
                       }}

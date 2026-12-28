@@ -141,14 +141,7 @@ export default function FormPerpindahanView() {
 
   // Ambil lokasi yang memiliki stok dari barang terpilih
   useEffect(() => {
-    if (!idBarang) {
-      setLokasiAsalOptions([]);
-      setLoadingLokasiAsal(false);
-      setErrorLokasiAsal("");
-      return;
-    }
-
-    if (loadingMaster || masterError) {
+    if (!idBarang || loadingMaster || masterError) {
       return;
     }
 
@@ -162,7 +155,7 @@ export default function FormPerpindahanView() {
       try {
         const data = await getLokasiAsalDenganStok(
           idBarang,
-          lokasiOptions,
+          undefined,
           controller.signal
         );
 
@@ -189,7 +182,12 @@ export default function FormPerpindahanView() {
     loadLokasiAsal();
 
     return () => controller.abort();
-  }, [idBarang, lokasiOptions, loadingMaster, masterError]);
+  }, [idBarang, loadingMaster, masterError]);
+
+  const effectiveLokasiAsalOptions = useMemo(
+    () => (idBarang ? lokasiAsalOptions : []),
+    [idBarang, lokasiAsalOptions]
+  );
 
   const selectedBarang = useMemo(
     () =>
@@ -234,9 +232,6 @@ export default function FormPerpindahanView() {
   // Ambil kelompok stok lokasi asal
   useEffect(() => {
     if (!idBarang || !idLokasiAsal) {
-      setStokAsalList([]);
-      setLoadingStokAsal(false);
-      setErrorStokAsal("");
       return;
     }
 
@@ -278,9 +273,6 @@ export default function FormPerpindahanView() {
   // Ambil kelompok stok lokasi tujuan
   useEffect(() => {
     if (!idBarang || !idLokasiTujuan || lokasiSama) {
-      setStokTujuanList([]);
-      setLoadingStokTujuan(false);
-      setErrorStokTujuan("");
       return;
     }
 
@@ -341,6 +333,7 @@ export default function FormPerpindahanView() {
       stokTujuanList: effectiveStokTujuanList,
       jumlahPerStok,
       idLokasiTujuan,
+      namaLokasiTujuan: selectedLokasiTujuan?.nama_lokasi || "",
       tandaiTidakLayak: checkboxBerlaku ? tandaiTidakLayak : false,
     });
   }, [
@@ -351,6 +344,7 @@ export default function FormPerpindahanView() {
     effectiveStokAsalList,
     effectiveStokTujuanList,
     jumlahPerStok,
+    selectedLokasiTujuan,
     checkboxBerlaku,
     tandaiTidakLayak,
   ]);
@@ -456,9 +450,9 @@ export default function FormPerpindahanView() {
 
     if (keteranganTrim.length > 500) {
       errors.keterangan = "Keterangan maksimal 500 karakter.";
-    } else if (alasan === "lainnya" && keteranganTrim.length < 5) {
+    } else if (alasan === "lainnya" && !keteranganTrim) {
       errors.keterangan =
-        "Keterangan wajib diisi minimal 5 karakter untuk alasan Lainnya.";
+        "Keterangan wajib diisi jika memilih alasan Lainnya.";
     }
 
     setFieldErrors(errors);
@@ -566,13 +560,13 @@ export default function FormPerpindahanView() {
 
   return (
     <div className="min-h-full bg-[#f7f9fc]">
-      <div className="mx-auto w-full max-w-[1160px] px-4 py-6 md:px-8 md:py-7">
+      <div className="mx-auto w-full max-w-[1160px] px-3.5 py-4 sm:px-6 sm:py-6 md:px-8 md:py-7">
         {/* Tombol Kembali ke Riwayat Perpindahan */}
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <button
             type="button"
             onClick={() => router.push("/perpindahan-aset")}
-            className="mb-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 hover:text-blue-600 sm:w-auto sm:px-4 sm:py-3"
           >
             <ArrowLeft size={16} />
             Kembali ke Riwayat Perpindahan Aset
@@ -616,11 +610,11 @@ export default function FormPerpindahanView() {
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
+          className="mt-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:mt-4 sm:p-7"
         >
           {/* Judul Formulir */}
-          <div className="border-b border-slate-100 pb-4">
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+          <div className="border-b border-slate-100 pb-3.5 sm:pb-4">
+            <h1 className="text-lg font-extrabold tracking-tight text-slate-900 sm:text-2xl">
               Catat Perpindahan Baru
             </h1>
 
@@ -722,7 +716,7 @@ export default function FormPerpindahanView() {
 
                 <SearchableLokasiSelect
                   id="lokasi-asal"
-                  lokasiOptions={lokasiAsalOptions}
+                  lokasiOptions={effectiveLokasiAsalOptions}
                   value={idLokasiAsal}
                   placeholder={
                     loadingMaster
@@ -956,7 +950,7 @@ export default function FormPerpindahanView() {
                   Keterangan :{" "}
                   {alasan === "lainnya" ? (
                     <span className="font-semibold text-red-600">
-                      (Wajib diisi, minimal 5 karakter)
+                      (Wajib diisi)
                     </span>
                   ) : (
                     <span className="font-normal text-slate-400">
@@ -982,7 +976,7 @@ export default function FormPerpindahanView() {
                 }}
                 placeholder={
                   alasan === "lainnya"
-                    ? "Tuliskan alasan atau catatan detail perpindahan (minimal 5 karakter)..."
+                    ? "Tuliskan alasan atau catatan detail perpindahan..."
                     : "Tambahkan catatan kondisi atau keterangan perpindahan bila diperlukan..."
                 }
                 className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition-colors focus:border-blue-500 disabled:bg-slate-50 sm:text-sm ${

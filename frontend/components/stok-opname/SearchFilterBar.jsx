@@ -2,7 +2,11 @@
 "use client";
 
 import { ChevronDown, Search, X } from "lucide-react";
-import { OPSI_FILTER_STATUS, formatAngka } from "@/lib/stok-opname/utils";
+import {
+  OPSI_FILTER_STATUS,
+  formatAngka,
+  formatLabelKategoriBarang,
+} from "@/lib/stok-opname/utils";
 
 function jumlahUntukFilter(filter, statistik) {
   if (filter === "semua") return statistik.total ?? 0;
@@ -42,7 +46,7 @@ export default function SearchFilterBar({
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Cari kode atau nama barang di ruangan ini..."
-            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-10 text-sm text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 [&::-webkit-search-cancel-button]:hidden"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-10 text-xs text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 sm:h-11 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
           />
 
           {search && (
@@ -67,13 +71,13 @@ export default function SearchFilterBar({
             id="filter-kategori"
             value={kategori}
             onChange={(event) => onKategoriChange(event.target.value)}
-            className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-sm font-medium text-slate-600 outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+            className="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-xs font-medium text-slate-600 outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:h-11 sm:text-sm"
           >
             <option value="">Semua Kategori</option>
 
             {kategoriOptions.map((item) => (
               <option key={item} value={item}>
-                {item}
+                {formatLabelKategoriBarang(item)}
               </option>
             ))}
           </select>

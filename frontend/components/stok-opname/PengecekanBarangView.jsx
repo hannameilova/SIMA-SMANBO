@@ -45,12 +45,15 @@ export default function PengecekanBarangView({ idOpname }) {
     notifikasi,
     tambahKondisi,
     kurangiKondisi,
+    ubahJumlahKondisi,
+    tandaiDiperiksa,
     ubahCatatan,
     simpanDraf,
     tinjauHasil,
     muatUlang,
     bersihkanNotifikasi,
     bersihkanErrorAksi,
+    semuaDiperiksa,
   } = useStockOpname(idOpname);
 
   const [search, setSearch] = useState("");
@@ -199,6 +202,16 @@ export default function PengecekanBarangView({ idOpname }) {
                           kondisi
                         )
                       }
+                      onUbahJumlahKondisi={(kondisi, nilai) =>
+                        ubahJumlahKondisi(
+                          item.kelompok.id_detail,
+                          kondisi,
+                          nilai
+                        )
+                      }
+                      onTandaiDiperiksa={() =>
+                        tandaiDiperiksa(item.kelompok.id_detail)
+                      }
                       onCatatanChange={(catatan) =>
                         ubahCatatan(
                           item.kelompok.id_detail,
@@ -234,10 +247,11 @@ export default function PengecekanBarangView({ idOpname }) {
                 dirtyCount={jumlahKotor}
                 saving={saving}
                 reviewing={reviewing}
-                canReview={barang.length > 0}
+                canReview={barang.length > 0 && semuaDiperiksa}
                 notifikasi={notifikasi}
                 errorAksi={errorAksi}
                 onCloseNotification={tutupNotifikasi}
+                onBack={() => router.push("/stok-opname")}
                 onSave={() => {
                   void simpanDraf();
                 }}

@@ -11,9 +11,17 @@ export default function ProfileAvatar({
   sizeClass = "h-10 w-10",
   textClass = "text-sm",
 }) {
+<<<<<<< HEAD
   const [imgError, setImgError] = useState(false);
 
   const resolvedUrl = previewUrl || (!imgError ? getMediaUrl(fotoProfil) : null);
+=======
+  const [failedUrl, setFailedUrl] = useState(null);
+
+  const mediaUrl = getMediaUrl(fotoProfil);
+  const resolvedUrl =
+    previewUrl || (mediaUrl && mediaUrl !== failedUrl ? mediaUrl : null);
+>>>>>>> feature/stok-opname
   const initials = getUserInitials(nama);
 
   if (resolvedUrl) {
@@ -26,7 +34,15 @@ export default function ProfileAvatar({
           src={resolvedUrl}
           alt={`Foto profil ${nama || "pengguna"}`}
           className="h-full w-full object-cover"
+<<<<<<< HEAD
           onError={() => setImgError(true)}
+=======
+          onError={() => {
+            if (!previewUrl && mediaUrl) {
+              setFailedUrl(mediaUrl);
+            }
+          }}
+>>>>>>> feature/stok-opname
         />
       </div>
     );

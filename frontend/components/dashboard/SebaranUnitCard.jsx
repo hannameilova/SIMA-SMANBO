@@ -9,8 +9,8 @@ export default function SebaranUnitCard({ sebaran = [] }) {
   const maxJumlah = Math.max(...list.map((i) => Number(i.jumlah || 0)), 1);
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-6 shadow-xs">
-      <h2 className="mb-5 text-base font-bold text-slate-900">
+    <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
+      <h2 className="mb-4 text-sm font-bold text-slate-900 sm:mb-5 sm:text-base">
         Sebaran Unit per Kategori Ruangan
       </h2>
 

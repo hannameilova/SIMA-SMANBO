@@ -28,7 +28,7 @@ const BULAN_PANJANG = [
   "Desember",
 ];
 
-export const UKURAN_HALAMAN = 6;
+export const UKURAN_HALAMAN = 5;
 
 export function kunciTanggal(nilai) {
   const tanggal = nilai instanceof Date ? nilai : new Date(nilai);

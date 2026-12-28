@@ -1,4 +1,65 @@
+const crypto = require("crypto");
 const db = require("../config/database");
+
+const buatError = (message, statusCode = 400) => {
+    const error = new Error(message);
+    error.statusCode = statusCode;
+    return error;
+};
+
+// Mengambil daftar aset ringkas untuk dropdown form peminjaman (khusus stok aktif kondisi baik)
+const getAsetUntukPeminjaman = async () => {
+    const [rows] = await db.query(`
+        SELECT
+            b.id_barang,
+            b.kode_barang,
+            b.nama_barang,
+            b.kategori,
+            GREATEST(
+                COALESCE(
+                    (
+                        SELECT SUM(s.jumlah)
+                        FROM stok_lokasi s
+                        JOIN pengadaan_barang pb
+                            ON s.id_pengadaan = pb.id_pengadaan
+                        WHERE pb.id_barang = b.id_barang
+                          AND s.status_penggunaan = 'aktif'
+                          AND s.kondisi = 'baik'
+                    ),
+                    0
+                ) -
+                COALESCE(
+                    (
+                        SELECT SUM(p.jumlah_pinjam)
+                        FROM peminjaman p
+                        WHERE p.id_barang = b.id_barang
+                          AND p.status = 'dipinjam'
+                    ),
+                    0
+                ),
+                0
+            ) AS stok_tersedia
+        FROM barang b
+        ORDER BY b.nama_barang ASC
+    `);
+
+    return rows;
+};
+
+// Mengambil daftar lokasi untuk dropdown form peminjaman
+const getLokasiUntukPeminjaman = async () => {
+    const [rows] = await db.query(`
+        SELECT
+            id,
+            nama_lokasi,
+            kategori,
+            kategori_lainnya
+        FROM lokasi
+        ORDER BY nama_lokasi ASC
+    `);
+
+    return rows;
+};
 
 // Mengambil seluruh data peminjaman
 const getAllPeminjaman = async () => {
@@ -17,6 +78,7 @@ const getAllPeminjaman = async () => {
             p.batas_pengembalian,
             p.status,
             p.created_at,
+            pg.tanggal_pengembalian,
             b.nama_barang,
             b.kategori AS kategori_barang,
             l.nama_lokasi AS lokasi_pakai,
@@ -27,27 +89,32 @@ const getAllPeminjaman = async () => {
                 JOIN pengadaan_barang pb
                     ON s.id_pengadaan = pb.id_pengadaan
                 WHERE pb.id_barang = p.id_barang
-                AND s.status_penggunaan = 'aktif'
+                  AND s.status_penggunaan = 'aktif'
+                  AND s.kondisi = 'baik'
             ) AS total_stok,
             (
                 SELECT COALESCE(SUM(p2.jumlah_pinjam), 0)
                 FROM peminjaman p2
                 WHERE p2.id_barang = p.id_barang
-                AND p2.status = 'dipinjam'
+                  AND p2.status = 'dipinjam'
             ) AS total_dipinjam,
-            (
-                SELECT COALESCE(SUM(s.jumlah), 0)
-                FROM stok_lokasi s
-                JOIN pengadaan_barang pb
-                    ON s.id_pengadaan = pb.id_pengadaan
-                WHERE pb.id_barang = p.id_barang
-                AND s.status_penggunaan = 'aktif'
-            ) -
-            (
-                SELECT COALESCE(SUM(p2.jumlah_pinjam), 0)
-                FROM peminjaman p2
-                WHERE p2.id_barang = p.id_barang
-                AND p2.status = 'dipinjam'
+            GREATEST(
+                (
+                    SELECT COALESCE(SUM(s.jumlah), 0)
+                    FROM stok_lokasi s
+                    JOIN pengadaan_barang pb
+                        ON s.id_pengadaan = pb.id_pengadaan
+                    WHERE pb.id_barang = p.id_barang
+                      AND s.status_penggunaan = 'aktif'
+                      AND s.kondisi = 'baik'
+                ) -
+                (
+                    SELECT COALESCE(SUM(p2.jumlah_pinjam), 0)
+                    FROM peminjaman p2
+                    WHERE p2.id_barang = p.id_barang
+                      AND p2.status = 'dipinjam'
+                ),
+                0
             ) AS stok_tersedia,
             CASE
                 WHEN p.status = 'dipinjam'
@@ -62,7 +129,9 @@ const getAllPeminjaman = async () => {
             ON p.id_lokasi_pakai = l.id
         JOIN users u
             ON p.id_user = u.id
-        ORDER BY p.created_at DESC
+        LEFT JOIN pengembalian pg
+            ON pg.id_peminjaman = p.id_peminjaman
+        ORDER BY p.created_at DESC, p.id_peminjaman DESC
     `);
 
     return rows;
@@ -113,6 +182,10 @@ const getPeminjamanById = async (id) => {
 
 // Membuat data peminjaman
 const createPeminjaman = async (data, idUser) => {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw buatError("Data peminjaman tidak valid.", 400);
+    }
+
     const {
         id_barang,
         id_lokasi_pakai,
@@ -125,10 +198,12 @@ const createPeminjaman = async (data, idUser) => {
         tanggal_pinjam,
         jam_pinjam,
         batas_pengembalian,
-        jam_batas_pengembalian
+        jam_batas_pengembalian,
+        tanggal_kembali,
+        jam_kembali,
     } = data;
 
-    // 1. Validasi input
+    // 1. Validasi input numerik
     const idBarang = Number(id_barang);
     const idLokasiPakai = Number(id_lokasi_pakai);
     const jumlah = Number(jumlah_pinjam);
@@ -139,49 +214,102 @@ const createPeminjaman = async (data, idUser) => {
         !Number.isInteger(idLokasiPakai) || idLokasiPakai <= 0 ||
         !Number.isInteger(idPetugas) || idPetugas <= 0
     ) {
-        throw new Error("Data barang, lokasi, atau petugas tidak valid.");
+        throw buatError("Data barang, lokasi, atau petugas tidak valid.", 400);
     }
 
+    // Validasi tipe string sebelum .trim()
+    if (typeof nama_peminjam !== "string") {
+        throw buatError("Nama peminjam wajib berupa teks.", 400);
+    }
+
+    if (typeof keperluan !== "string") {
+        throw buatError("Keperluan peminjaman wajib berupa teks.", 400);
+    }
+
+    const namaPeminjamBersih = nama_peminjam.trim();
+    const keperluanBersih = keperluan.trim();
+
     if (
-        !nama_peminjam?.trim() ||
+        !namaPeminjamBersih ||
         !kategori_peminjam ||
-        !keperluan?.trim()
+        !keperluanBersih
     ) {
-        throw new Error("Nama peminjam, kategori, dan keperluan wajib diisi.");
+        throw buatError("Nama peminjam, kategori, dan keperluan wajib diisi.", 400);
+    }
+
+    if ([...namaPeminjamBersih].length > 150) {
+        throw buatError("Nama peminjam maksimal 150 karakter.", 400);
+    }
+
+    if ([...keperluanBersih].length > 2000) {
+        throw buatError("Keperluan peminjaman maksimal 2000 karakter.", 400);
     }
 
     if (!Number.isInteger(jumlah) || jumlah <= 0) {
-        throw new Error("Jumlah barang harus berupa angka bulat lebih dari 0.");
+        throw buatError("Jumlah barang harus berupa angka bulat lebih dari 0.", 400);
     }
 
     // 2. Validasi kategori peminjam
     const kategoriValid = ["Guru", "OSIS/MPK", "Lainnya"];
 
     if (!kategoriValid.includes(kategori_peminjam)) {
-        throw new Error("Kategori peminjam tidak valid.");
+        throw buatError("Kategori peminjam tidak valid.", 400);
     }
 
-    if (
-        kategori_peminjam === "Lainnya" &&
-        !kategori_peminjam_lainnya?.trim()
-    ) {
-        throw new Error("Kategori peminjam lainnya wajib diisi.");
+    let kategoriLainnyaBersih = null;
+
+    if (kategori_peminjam === "Lainnya") {
+        if (
+            typeof kategori_peminjam_lainnya !== "string" ||
+            !kategori_peminjam_lainnya.trim()
+        ) {
+            throw buatError("Kategori peminjam lainnya wajib diisi.", 400);
+        }
+
+        kategoriLainnyaBersih = kategori_peminjam_lainnya.trim();
+
+        if ([...kategoriLainnyaBersih].length > 100) {
+            throw buatError("Kategori peminjam lainnya maksimal 100 karakter.", 400);
+        }
     }
 
-    if (
-        kategori_peminjam !== "Guru" &&
-        !nomor_surat?.trim()
-    ) {
-        throw new Error("Nomor surat pengajuan wajib diisi.");
+    let nomorSuratBersih = null;
+
+    if (kategori_peminjam !== "Guru") {
+        if (typeof nomor_surat !== "string" || !nomor_surat.trim()) {
+            throw buatError("Nomor surat pengajuan wajib diisi.", 400);
+        }
+
+        nomorSuratBersih = nomor_surat.trim();
+
+        if ([...nomorSuratBersih].length > 100) {
+            throw buatError("Nomor surat maksimal 100 karakter.", 400);
+        }
+    } else if (nomor_surat !== undefined && nomor_surat !== null && nomor_surat !== "") {
+        if (typeof nomor_surat !== "string") {
+            throw buatError("Nomor surat harus berupa teks.", 400);
+        }
+        nomorSuratBersih = nomor_surat.trim() || null;
+        if (nomorSuratBersih && [...nomorSuratBersih].length > 100) {
+            throw buatError("Nomor surat maksimal 100 karakter.", 400);
+        }
     }
 
     // 3. Validasi tanggal dan jam
     const formatTanggal = (value, namaField) => {
-        const tanggal = String(value || "").trim();
+        if (typeof value !== "string") {
+            throw buatError(
+                `${namaField} harus menggunakan format YYYY-MM-DD.`,
+                400
+            );
+        }
+
+        const tanggal = value.trim();
 
         if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
-            throw new Error(
-                `${namaField} harus menggunakan format YYYY-MM-DD.`
+            throw buatError(
+                `${namaField} harus menggunakan format YYYY-MM-DD.`,
+                400
             );
         }
 
@@ -196,40 +324,64 @@ const createPeminjaman = async (data, idUser) => {
             tanggalValid.getUTCMonth() !== bulan - 1 ||
             tanggalValid.getUTCDate() !== hari
         ) {
-            throw new Error(`${namaField} tidak valid.`);
+            throw buatError(`${namaField} tidak valid.`, 400);
         }
 
         return tanggal;
     };
 
     const formatJam = (value, namaField, opsional = false) => {
-        const jam = String(value || "").trim();
+        if (value === undefined || value === null || value === "") {
+            if (opsional) {
+                return "23:59:59";
+            }
+            throw buatError(
+                `${namaField} harus menggunakan format HH:mm.`,
+                400
+            );
+        }
 
-        // Jam kosong berarti akhir hari
+        if (typeof value !== "string") {
+            throw buatError(
+                `${namaField} harus menggunakan format HH:mm.`,
+                400
+            );
+        }
+
+        const jam = value.trim();
+
         if (!jam && opsional) {
             return "23:59:59";
         }
 
         if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(jam)) {
-            throw new Error(
-                `${namaField} harus menggunakan format HH:mm.`
+            throw buatError(
+                `${namaField} harus menggunakan format HH:mm.`,
+                400
             );
         }
 
         return `${jam}:00`;
     };
 
+    const tglBatasRaw =
+        batas_pengembalian !== undefined ? batas_pengembalian : tanggal_kembali;
+    const jamBatasRaw =
+        jam_batas_pengembalian !== undefined ? jam_batas_pengembalian : jam_kembali;
+
+    const tanggalPinjamFormatted = formatTanggal(tanggal_pinjam, "Tanggal pinjam");
     const tanggalPinjam =
-        `${formatTanggal(tanggal_pinjam, "Tanggal pinjam")} ` +
+        `${tanggalPinjamFormatted} ` +
         `${formatJam(jam_pinjam, "Jam pinjam")}`;
 
     const batasPengembalian =
-        `${formatTanggal(batas_pengembalian, "Tanggal pengembalian")} ` +
-        `${formatJam(jam_batas_pengembalian, "Jam pengembalian", true)}`;
+        `${formatTanggal(tglBatasRaw, "Tanggal pengembalian")} ` +
+        `${formatJam(jamBatasRaw, "Jam pengembalian", true)}`;
 
     if (batasPengembalian <= tanggalPinjam) {
-        throw new Error(
-            "Waktu pengembalian harus setelah waktu peminjaman."
+        throw buatError(
+            "Waktu pengembalian harus setelah waktu peminjaman.",
+            400
         );
     }
 
@@ -242,6 +394,34 @@ const createPeminjaman = async (data, idUser) => {
         await connection.beginTransaction();
         transactionStarted = true;
 
+        // Pastikan barang terdaftar
+        const [barangRows] = await connection.query(
+            `SELECT id_barang
+             FROM barang
+             WHERE id_barang = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [idBarang]
+        );
+
+        if (barangRows.length === 0) {
+            throw buatError("Data aset tidak ditemukan.", 404);
+        }
+
+        // Pastikan lokasi penggunaan terdaftar
+        const [lokasiRows] = await connection.query(
+            `SELECT id
+             FROM lokasi
+             WHERE id = ?
+             LIMIT 1`,
+            [idLokasiPakai]
+        );
+
+        if (lokasiRows.length === 0) {
+            throw buatError("Lokasi pemakaian tidak ditemukan.", 404);
+        }
+
+        // Hanya hitung stok aktif berkondisi baik yang layak dipinjam
         const [stokRows] = await connection.query(`
             SELECT
                 s.id_stok,
@@ -250,7 +430,8 @@ const createPeminjaman = async (data, idUser) => {
             JOIN pengadaan_barang pb
                 ON s.id_pengadaan = pb.id_pengadaan
             WHERE pb.id_barang = ?
-            AND s.status_penggunaan = 'aktif'
+              AND s.status_penggunaan = 'aktif'
+              AND s.kondisi = 'baik'
             FOR UPDATE
         `, [idBarang]);
 
@@ -264,24 +445,27 @@ const createPeminjaman = async (data, idUser) => {
                 COALESCE(SUM(jumlah_pinjam), 0) AS total_dipinjam
             FROM peminjaman
             WHERE id_barang = ?
-            AND status = 'dipinjam'
+              AND status = 'dipinjam'
+            FOR UPDATE
         `, [idBarang]);
 
         const totalDipinjam = Number(
             pinjamanRows[0].total_dipinjam
         );
 
-        const stokTersedia = totalStok - totalDipinjam;
+        const stokTersedia = Math.max(0, totalStok - totalDipinjam);
 
         if (jumlah > stokTersedia) {
-            throw new Error(
-                `Stok tidak mencukupi. Stok tersedia hanya ${stokTersedia} unit.`
+            throw buatError(
+                `Stok layak pakai tidak mencukupi. Stok tersedia hanya ${stokTersedia} unit.`,
+                400
             );
         }
 
-        // 5. Membuat kode transaksi
-        const tahun = tanggal_pinjam.substring(0, 4);
-        const kodeTransaksi = `PJM-${tahun}-${Date.now()}`;
+        // 5. Membuat kode transaksi unik bebas bentrok milidetik
+        const tahun = tanggalPinjamFormatted.substring(0, 4);
+        const suffixAcak = crypto.randomInt(100, 1000);
+        const kodeTransaksi = `PJM-${tahun}-${Date.now()}${suffixAcak}`;
 
         // 6. Menyimpan data peminjaman
         const [result] = await connection.query(`
@@ -305,15 +489,11 @@ const createPeminjaman = async (data, idUser) => {
             idBarang,
             idPetugas,
             idLokasiPakai,
-            nama_peminjam.trim(),
+            namaPeminjamBersih,
             kategori_peminjam,
-            kategori_peminjam === "Lainnya"
-                ? kategori_peminjam_lainnya.trim()
-                : null,
-            kategori_peminjam === "Guru"
-                ? null
-                : nomor_surat.trim(),
-            keperluan.trim(),
+            kategoriLainnyaBersih,
+            nomorSuratBersih,
+            keperluanBersih,
             jumlah,
             tanggalPinjam,
             batasPengembalian
@@ -341,6 +521,8 @@ const createPeminjaman = async (data, idUser) => {
 };
 
 module.exports = {
+    getAsetUntukPeminjaman,
+    getLokasiUntukPeminjaman,
     getAllPeminjaman,
     getPeminjamanById,
     createPeminjaman,

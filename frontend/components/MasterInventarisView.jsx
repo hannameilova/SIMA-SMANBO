@@ -32,6 +32,8 @@ const KATEGORI = [
 
 export default function MasterInventarisView() {
   const [lokasi, setLokasi] = useState([]);
+  const [totalSemuaLokasi, setTotalSemuaLokasi] = useState(0);
+  const [reloadLokasiKey, setReloadLokasiKey] = useState(0);
   const [search, setSearch] = useState("");
   const [kategori, setKategori] = useState("");
   const [page, setPage] = useState(1);
@@ -78,23 +80,53 @@ export default function MasterInventarisView() {
   }, [drawerOpen, deleteModalOpen]);
 
   // Mengambil data lokasi
-  const loadLokasi = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await getLokasi({ search, kategori });
-      setLokasi(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err.message || "Gagal mengambil data lokasi.");
-    } finally {
-      setLoading(false);
-    }
-  }, [search, kategori]);
-
   useEffect(() => {
-    loadLokasi();
-  }, [loadLokasi]);
+    let active = true;
+
+    async function fetchLokasi() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await getLokasi({ search, kategori });
+        if (!active) return;
+        const daftar = Array.isArray(data) ? data : [];
+        setLokasi(daftar);
+        if (!search && !kategori) {
+          setTotalSemuaLokasi(daftar.length);
+        }
+      } catch (err) {
+        if (!active) return;
+        setError(err.message || "Gagal mengambil data lokasi.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    fetchLokasi();
+    return () => {
+      active = false;
+    };
+  }, [search, kategori, reloadLokasiKey]);
+
+  // Mengambil total seluruh lokasi tanpa filter untuk badge tab
+  useEffect(() => {
+    let active = true;
+
+    getLokasi({})
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setTotalSemuaLokasi(data.length);
+        }
+      })
+      .catch(() => {
+        // Abaikan; fallback memakai lokasi.length
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reloadLokasiKey]);
 
   // Mengambil ringkasan aset
   useEffect(() => {
@@ -116,17 +148,12 @@ export default function MasterInventarisView() {
     1,
     Math.ceil(lokasi.length / pageSize)
   );
+  const safePage = Math.min(page, totalPages);
 
   const dataHalaman = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return lokasi.slice(start, start + pageSize);
-  }, [lokasi, page, pageSize]);
-
-  useEffect(() => {
-    if (page > totalPages) {
-      setPage(totalPages);
-    }
-  }, [page, totalPages]);
+  }, [lokasi, safePage, pageSize]);
 
   // Membuka drawer tambah lokasi
   function bukaTambah() {
@@ -166,11 +193,10 @@ export default function MasterInventarisView() {
     setDeleteError("");
   }
 
-  // Menyimpan data lokasi
+  // Menyimpan data lokasi (lempar ulang error agar ditampilkan di dalam LocationDrawer)
   async function simpanLokasi(payload) {
     setSaving(true);
     setNotice("");
-    setError("");
 
     try {
       if (drawerMode === "edit") {
@@ -184,10 +210,9 @@ export default function MasterInventarisView() {
       setDrawerOpen(false);
       setSelectedLokasi(null);
       setPage(1);
-
-      await loadLokasi();
+      setReloadLokasiKey((v) => v + 1);
     } catch (err) {
-      setError(err.message || "Gagal menyimpan data lokasi.");
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -220,7 +245,7 @@ export default function MasterInventarisView() {
         `Lokasi "${selectedDeleteLokasi.nama_lokasi}" berhasil dihapus.`
       );
 
-      await loadLokasi();
+      setReloadLokasiKey((v) => v + 1);
     } catch (err) {
       setDeleteError(
         err.message || "Gagal menghapus lokasi."
@@ -234,20 +259,20 @@ export default function MasterInventarisView() {
   const awal =
     lokasi.length === 0
       ? 0
-      : (page - 1) * pageSize + 1;
+      : (safePage - 1) * pageSize + 1;
 
-  const akhir = Math.min(page * pageSize, lokasi.length);
+  const akhir = Math.min(safePage * pageSize, lokasi.length);
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] p-4 md:p-8">
+    <div className="mx-auto w-full max-w-[1500px] px-3.5 py-4 sm:p-6 md:p-8">
       {/* JUDUL HALAMAN */}
-      <div className="mb-7 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">
+      <div className="mb-5 flex flex-col items-stretch justify-between gap-3 sm:mb-7 sm:flex-row sm:items-start sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:mt-1 sm:text-2xl lg:text-[28px]">
             Master Inventaris
           </h1>
 
-          <p className="mt-1.5 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm sm:leading-6">
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:mt-1.5 sm:text-sm sm:leading-6">
             Pusat data tunggal (single source of truth) sarana dan prasarana
             SMAN 1 Bojonggede.
           </p>
@@ -263,7 +288,7 @@ export default function MasterInventarisView() {
 
             bukaTambah();
           }}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 sm:w-auto sm:rounded-lg sm:py-3"
         >
           <Plus size={16} />
           {tab === "aset"
@@ -273,11 +298,11 @@ export default function MasterInventarisView() {
       </div>
 
       {/* TAB */}
-      <div className="mb-5 flex gap-6 border-b border-slate-200">
+      <div className="mb-4 flex gap-4 overflow-x-auto border-b border-slate-200 [scrollbar-width:none] sm:mb-5 sm:gap-6 [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={() => setTab("aset")}
-          className={`inline-flex items-center gap-2 border-b-2 py-3 text-xs font-semibold ${
+          className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-xs font-semibold ${
             tab === "aset"
               ? "border-blue-600 text-blue-700"
               : "border-transparent text-slate-500 hover:text-slate-700"
@@ -302,7 +327,7 @@ export default function MasterInventarisView() {
         <button
           type="button"
           onClick={() => setTab("lokasi")}
-          className={`inline-flex items-center gap-2 border-b-2 py-3 text-xs font-semibold ${
+          className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-xs font-semibold ${
             tab === "lokasi"
               ? "border-blue-600 text-blue-700"
               : "border-transparent text-slate-500 hover:text-slate-700"
@@ -318,7 +343,7 @@ export default function MasterInventarisView() {
                 : "bg-slate-100 text-slate-500"
             }`}
           >
-            {lokasi.length}
+            {totalSemuaLokasi || lokasi.length}
           </span>
         </button>
       </div>
@@ -404,7 +429,7 @@ export default function MasterInventarisView() {
 
               <button
                 type="button"
-                onClick={loadLokasi}
+                onClick={() => setReloadLokasiKey((v) => v + 1)}
                 className="mt-3 inline-flex items-center gap-2 rounded border border-red-200 bg-white px-3 py-2 text-xs hover:bg-red-50"
               >
                 <RefreshCw size={14} />
@@ -413,8 +438,66 @@ export default function MasterInventarisView() {
             </div>
           )}
 
-          {/* TABEL DATA LOKASI */}
-          <div className="overflow-x-auto">
+          {/* KARTU DATA LOKASI (MOBILE) */}
+          <div className="divide-y divide-slate-100 md:hidden">
+            {loading ? (
+              <div className="space-y-3 p-3.5">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="h-24 animate-pulse rounded-xl border border-slate-100 bg-slate-50"
+                  />
+                ))}
+              </div>
+            ) : !error && dataHalaman.length === 0 ? (
+              <div className="px-4 py-12 text-center">
+                <p className="text-sm font-semibold text-slate-700">
+                  Belum ada data lokasi
+                </p>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Coba ubah pencarian atau tambahkan lokasi baru.
+                </p>
+              </div>
+            ) : (
+              dataHalaman.map((item) => (
+                <div key={item.id} className="p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 break-words text-xs font-bold leading-5 text-slate-800">
+                      {item.nama_lokasi}
+                    </p>
+                    <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700">
+                      {item.kategori === "Lainnya"
+                        ? item.kategori_lainnya || "Lainnya"
+                        : item.kategori}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => bukaEdit(item)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:border-blue-300 hover:text-blue-700"
+                    >
+                      <Pencil size={13} />
+                      Edit
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => bukaHapus(item)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={13} />
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* TABEL DATA LOKASI (TABLET & DESKTOP) */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[600px] text-left">
               <thead className="bg-slate-50">
                 <tr>
@@ -619,7 +702,7 @@ export default function MasterInventarisView() {
               className="flex min-h-0 flex-1 flex-col"
             >
               {/* HEADER */}
-              <div className="shrink-0 border-b border-slate-200 px-6 py-5">
+              <div className="shrink-0 border-b border-slate-200 px-4 py-4 sm:px-6 sm:py-5">
                 <div className="flex items-center justify-between">
                   <h2
                     id="delete-location-title"
@@ -649,7 +732,7 @@ export default function MasterInventarisView() {
               </div>
 
               {/* FORM */}
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
                 {/* Informasi lokasi */}
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">

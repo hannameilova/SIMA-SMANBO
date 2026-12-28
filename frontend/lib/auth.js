@@ -75,6 +75,20 @@ export function saveSession({ token, user }, remember = false) {
   localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
 }
 
+export function updateSessionUser(user) {
+  if (!canUseStorage() || !user || typeof user !== "object") {
+    return;
+  }
+
+  if (localStorage.getItem(TOKEN_KEY)) {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  }
+
+  if (sessionStorage.getItem(TOKEN_KEY)) {
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+  }
+}
+
 export function clearSession() {
   if (!canUseStorage()) {
     return;
@@ -133,7 +147,7 @@ export function updateStoredSession({ token, user }) {
     storage.setItem(TOKEN_KEY, token);
   }
 
-  if (user) {
+  if (user && typeof user === "object") {
     storage.setItem(USER_KEY, JSON.stringify(user));
   }
 

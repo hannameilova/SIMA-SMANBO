@@ -6,6 +6,8 @@ const BASE = "/riwayat-aktivitas";
 
 const JENIS_VALID = new Set([
   "perubahan_data",
+  "kelola_inventaris",
+  "autentikasi",
   "stok_opname",
   "perpindahan_aset",
   "peminjaman",

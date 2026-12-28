@@ -86,7 +86,7 @@ function StockImpact({ label, before, after }) {
           <p className="text-[10px] text-slate-400">
             Sebelum
           </p>
-          <p className="mt-0.5 text-xl font-bold tabular-nums text-slate-700">
+          <p className="mt-0.5 text-base font-bold tabular-nums text-slate-700 sm:text-xl">
             {formatJumlah(before)}
           </p>
         </div>
@@ -97,7 +97,7 @@ function StockImpact({ label, before, after }) {
           <p className="text-[10px] text-slate-400">
             Sesudah
           </p>
-          <p className="mt-0.5 text-xl font-bold tabular-nums text-blue-700">
+          <p className="mt-0.5 text-base font-bold tabular-nums text-blue-700 sm:text-xl">
             {formatJumlah(after)}
           </p>
         </div>
@@ -194,8 +194,8 @@ export default function PerpindahanCard({ item, onSelect }) {
       </div>
 
       {/* Informasi barang */}
-      <div className="mt-4">
-        <h3 className="text-base font-bold leading-snug text-slate-900 sm:text-lg">
+      <div className="mt-3.5 sm:mt-4">
+        <h3 className="break-words text-sm font-bold leading-snug text-slate-900 sm:text-lg">
           {namaBarang}
         </h3>
 
@@ -311,7 +311,7 @@ export default function PerpindahanCard({ item, onSelect }) {
         <button
           type="button"
           onClick={() => onSelect?.(item)}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 sm:w-auto"
         >
           <Eye size={15} />
           Lihat Detail

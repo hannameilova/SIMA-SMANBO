@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   ClipboardList,
   History,
@@ -27,6 +27,7 @@ export default function PeminjamanView() {
   const [daftar, setDaftar] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Tab aktif
   const [tab, setTab] = useState("dipinjam");
@@ -48,28 +49,33 @@ export default function PeminjamanView() {
   const [notice, setNotice] = useState("");
 
   // Ambil data dari backend
-  const loadData = useCallback(async (signal) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await getDaftarPeminjaman(signal);
-      setDaftar(data);
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-      setError(err.message || "Gagal mengambil data peminjaman.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     const controller = new AbortController();
 
-    loadData(controller.signal);
+    async function loadData() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const data = await getDaftarPeminjaman(controller.signal);
+
+        if (!controller.signal.aborted) {
+          setDaftar(data);
+        }
+      } catch (err) {
+        if (controller.signal.aborted || err?.name === "AbortError") return;
+        setError(err.message || "Gagal mengambil data peminjaman.");
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadData();
 
     return () => controller.abort();
-  }, [loadData]);
+  }, [reloadKey]);
 
   // Kunci scroll ketika drawer terbuka
   useEffect(() => {
@@ -98,11 +104,6 @@ export default function PeminjamanView() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  // Reset page ketika filter berubah
-  useEffect(() => {
-    setPage(1);
-  }, [query, kategori, urutan, tab]);
-
   // Hitung ringkasan dari seluruh daftar
   const ringkasan = useMemo(() => hitungRingkasan(daftar), [daftar]);
 
@@ -128,11 +129,17 @@ export default function PeminjamanView() {
     return urutkanPeminjaman(filtered, urutan);
   }, [daftar, query, kategori, tab, urutan]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(dataFiltered.length / pageSize)
+  );
+  const safePage = Math.min(page, totalPages);
+
   // Data untuk halaman saat ini
   const dataHalaman = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return dataFiltered.slice(start, start + pageSize);
-  }, [dataFiltered, page, pageSize]);
+  }, [dataFiltered, safePage, pageSize]);
 
   function hapusFilter() {
     setQuery("");
@@ -141,16 +148,14 @@ export default function PeminjamanView() {
     setPage(1);
   }
 
-  async function setelahBerhasil(pesan) {
+  function setelahBerhasil(pesan) {
     setNotice(pesan);
-
-    const controller = new AbortController();
-    await loadData(controller.signal);
+    setReloadKey((k) => k + 1);
   }
 
   return (
     <div className="min-h-full bg-[#f7f9fc]">
-      <div className="mx-auto w-full max-w-[1500px] px-4 py-6 md:px-8 md:py-7">
+      <div className="mx-auto w-full max-w-[1500px] px-3.5 py-4 sm:px-5 sm:py-6 md:px-8 md:py-7">
         {/* Header Halaman */}
         <PerpindahanAsetHeader
           judul="Peminjaman & Pengembalian Sarana Prasarana"
@@ -185,7 +190,7 @@ export default function PeminjamanView() {
 
             <button
               type="button"
-              onClick={() => loadData()}
+              onClick={() => setReloadKey((k) => k + 1)}
               className="ml-auto inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50"
             >
               <RefreshCw size={14} />
@@ -197,7 +202,7 @@ export default function PeminjamanView() {
         {/* Ringkasan Statistik */}
         <section
           aria-label="Ringkasan statistik peminjaman"
-          className="mt-6"
+          className="mt-4 sm:mt-6"
         >
           <PeminjamanRingkasan
             ringkasan={ringkasan}
@@ -206,19 +211,22 @@ export default function PeminjamanView() {
         </section>
 
         {/* Daftar Transaksi */}
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:mt-6 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
               Daftar Transaksi
             </h2>
           </div>
 
           {/* Tab Transaksi */}
-          <div className="mt-4 flex gap-0 border-b border-slate-200">
+          <div className="mt-3 flex gap-4 overflow-x-auto border-b border-slate-200 [scrollbar-width:none] sm:mt-4 sm:gap-6 [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
-              onClick={() => setTab("dipinjam")}
-              className={`inline-flex items-center gap-2 border-b-2 py-3.5 pr-5 text-xs font-semibold transition-colors ${
+              onClick={() => {
+                setTab("dipinjam");
+                setPage(1);
+              }}
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-xs font-semibold transition-colors sm:py-3.5 ${
                 tab === "dipinjam"
                   ? "border-blue-600 text-blue-600"
                   : "border-transparent text-slate-500 hover:text-slate-700"
@@ -240,8 +248,11 @@ export default function PeminjamanView() {
 
             <button
               type="button"
-              onClick={() => setTab("dikembalikan")}
-              className={`inline-flex items-center gap-2 border-b-2 py-3.5 pr-5 text-xs font-semibold transition-colors ${
+              onClick={() => {
+                setTab("dikembalikan");
+                setPage(1);
+              }}
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 py-3 text-xs font-semibold transition-colors sm:py-3.5 ${
                 tab === "dikembalikan"
                   ? "border-blue-600 text-blue-600"
                   : "border-transparent text-slate-500 hover:text-slate-700"
@@ -266,11 +277,20 @@ export default function PeminjamanView() {
           <div className="mt-4">
             <PeminjamanFilterBar
               query={query}
-              onQueryChange={setQuery}
+              onQueryChange={(val) => {
+                setQuery(val);
+                setPage(1);
+              }}
               kategori={kategori}
-              onKategoriChange={setKategori}
+              onKategoriChange={(val) => {
+                setKategori(val);
+                setPage(1);
+              }}
               urutan={urutan}
-              onUrutanChange={setUrutan}
+              onUrutanChange={(val) => {
+                setUrutan(val);
+                setPage(1);
+              }}
               onHapusFilter={hapusFilter}
             />
           </div>
@@ -287,7 +307,7 @@ export default function PeminjamanView() {
           {/* Pagination */}
           <PeminjamanPagination
             total={dataFiltered.length}
-            page={page}
+            page={safePage}
             pageSize={pageSize}
             onPageChange={setPage}
             onPageSizeChange={(size) => {

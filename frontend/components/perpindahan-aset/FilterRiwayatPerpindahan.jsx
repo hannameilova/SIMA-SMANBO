@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Calendar,
   Search,
@@ -71,17 +71,15 @@ function DateFilterInput({
   onChange,
   ariaLabel,
 }) {
-  const [display, setDisplay] = useState(
-    () => formatIsoToDisplay(value)
-  );
-
-  const [invalid, setInvalid] = useState(false);
+  const [draft, setDraft] = useState(() => formatIsoToDisplay(value));
+  const [isFocused, setIsFocused] = useState(false);
+  const [invalidState, setInvalidState] = useState(null);
   const dateInputRef = useRef(null);
 
-  useEffect(() => {
-    setDisplay(formatIsoToDisplay(value));
-    setInvalid(false);
-  }, [value]);
+  const invalid =
+    invalidState !== null && invalidState.forValue === value;
+  const display =
+    isFocused || invalid ? draft : formatIsoToDisplay(value);
 
   const isWithinRange = (isoDate) => {
     if (min && isoDate < min) return false;
@@ -90,13 +88,18 @@ function DateFilterInput({
     return true;
   };
 
+  const handleFocus = () => {
+    setDraft(invalid ? draft : formatIsoToDisplay(value));
+    setIsFocused(true);
+  };
+
   const handleTextChange = (e) => {
     const nextValue = formatTypedDate(e.target.value);
 
-    setDisplay(nextValue);
+    setDraft(nextValue);
 
     if (!nextValue) {
-      setInvalid(false);
+      setInvalidState(null);
       onChange("");
       return;
     }
@@ -105,35 +108,39 @@ function DateFilterInput({
 
     // Tanggal belum lengkap.
     if (!isoDate) {
-      setInvalid(nextValue.length === 10);
+      setInvalidState(
+        nextValue.length === 10 ? { forValue: value } : null
+      );
       return;
     }
 
     // Validasi rentang tanggal.
     if (!isWithinRange(isoDate)) {
-      setInvalid(true);
+      setInvalidState({ forValue: value });
       return;
     }
 
-    setInvalid(false);
+    setInvalidState(null);
     onChange(isoDate);
   };
 
   const handleBlur = () => {
-    if (!display.trim()) {
-      setInvalid(false);
+    setIsFocused(false);
+
+    if (!draft.trim()) {
+      setInvalidState(null);
       return;
     }
 
-    const isoDate = parseDisplayToIso(display);
+    const isoDate = parseDisplayToIso(draft);
 
     if (!isoDate || !isWithinRange(isoDate)) {
-      setInvalid(true);
+      setInvalidState({ forValue: value });
       return;
     }
 
-    setDisplay(formatIsoToDisplay(isoDate));
-    setInvalid(false);
+    setDraft(formatIsoToDisplay(isoDate));
+    setInvalidState(null);
     onChange(isoDate);
   };
 
@@ -159,12 +166,13 @@ function DateFilterInput({
     if (!isoDate) return;
 
     if (!isWithinRange(isoDate)) {
-      setInvalid(true);
+      setDraft(formatIsoToDisplay(isoDate));
+      setInvalidState({ forValue: value });
       return;
     }
 
-    setDisplay(formatIsoToDisplay(isoDate));
-    setInvalid(false);
+    setDraft(formatIsoToDisplay(isoDate));
+    setInvalidState(null);
     onChange(isoDate);
   };
 
@@ -191,6 +199,7 @@ function DateFilterInput({
           type="text"
           inputMode="numeric"
           value={display}
+          onFocus={handleFocus}
           onChange={handleTextChange}
           onBlur={handleBlur}
           placeholder="dd/mm/yyyy"

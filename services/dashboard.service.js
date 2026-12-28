@@ -6,7 +6,7 @@ const ROLE_WAKASEK = "Wakasek Sarpras";
 const AREA_DASHBOARD = [
   "Sarana",
   "Ruang Administrasi",
-  "Administrasi",
+  "Lainnya",
 ];
 
 const KATEGORI_BARANG = [
@@ -23,6 +23,14 @@ const LABEL_AKTIVITAS = {
   perubahan_data: {
     judul: "Penghapusan Data",
     deskripsi: "menghapus data",
+  },
+  kelola_inventaris: {
+    judul: "Kelola Inventaris",
+    deskripsi: "memperbarui data inventaris",
+  },
+  autentikasi: {
+    judul: "Autentikasi",
+    deskripsi: "masuk ke sistem",
   },
   stok_opname: {
     judul: "Stok Opname",
@@ -46,7 +54,7 @@ const AREA_CASE = `
   CASE
     WHEN l.kategori IN ('Ruang Kelas', 'Ruang Penunjang') THEN 'Sarana'
     WHEN l.kategori = 'Ruang Administrasi' THEN 'Ruang Administrasi'
-    ELSE 'Administrasi'
+    ELSE 'Lainnya'
   END
 `;
 
@@ -126,25 +134,32 @@ const formatWaktuDashboard = (nilai) => {
 const getAktivitasTerbaru = async () => {
   const hasil =
     await riwayatAktivitasService.getRiwayatAktivitas({
+      jenis: [
+        "perubahan_data",
+        "kelola_inventaris",
+        "stok_opname",
+        "perpindahan_aset",
+        "peminjaman",
+        "pengembalian",
+      ],
       page: 1,
       limit: 5,
     });
 
-  console.log(
-    "AKTIVITAS DASHBOARD:",
-    JSON.stringify(hasil.items, null, 2)
-  );
-
   return (hasil.items || []).map((item) => {
     const label = LABEL_AKTIVITAS[item.jenis];
+    const judul = item.aksi || label?.judul || "Aktivitas";
+    const deskripsi = item.ringkasan
+      ? `${item.nama || "Pengguna"} — ${item.ringkasan}`
+      : item.nama
+        ? `${item.nama} ${label?.deskripsi || "melakukan aktivitas"}`
+        : `Pengguna ${label?.deskripsi || "melakukan aktivitas"}`;
 
     return {
       id: item.id,
       jenis: item.jenis,
-      judul: label?.judul || "Aktivitas",
-      deskripsi: item.nama
-        ? `${item.nama} ${label?.deskripsi || "melakukan aktivitas"}`
-        : `Pengguna ${label?.deskripsi || "melakukan aktivitas"}`,
+      judul,
+      deskripsi,
       waktu: formatWaktuDashboard(item.waktu),
     };
   });
@@ -421,6 +436,7 @@ const getStokOpnameTerakhir = async () => {
         so.tanggal_selesai,
         so.status,
         l.nama_lokasi,
+        u.nama AS nama_auditor,
         (
           SELECT COUNT(*)
           FROM stok_opname_detail d
@@ -430,6 +446,8 @@ const getStokOpnameTerakhir = async () => {
       FROM stok_opname so
       INNER JOIN lokasi l
         ON l.id = so.id_lokasi
+      LEFT JOIN users u
+        ON u.id = so.id_user
       WHERE so.status = 'selesai'
         AND so.tanggal_selesai IS NOT NULL
       ORDER BY so.tanggal_selesai DESC, so.id_opname DESC
@@ -466,6 +484,7 @@ const getStokOpnameTerakhir = async () => {
     sesi_terakhir: {
       id_opname: sesi.id_opname,
       nama_lokasi: sesi.nama_lokasi,
+      nama_auditor: sesi.nama_auditor || null,
       tanggal_mulai: sesi.tanggal_mulai,
       tanggal_selesai: sesi.tanggal_selesai,
       status: sesi.status,

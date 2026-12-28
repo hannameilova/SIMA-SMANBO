@@ -1,17 +1,29 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeftRight,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  LogIn,
+  Package,
   Trash2,
   X,
 } from "lucide-react";
 import { getDetailAktivitas } from "@/lib/riwayat-aktivitas/service";
 
 const TAMPILAN_IKON = {
+  kelola_inventaris: {
+    Ikon: Package,
+    kotak: "bg-amber-50 text-amber-600",
+    label: "Kelola Inventaris",
+  },
+  autentikasi: {
+    Ikon: LogIn,
+    kotak: "bg-indigo-50 text-indigo-600",
+    label: "Autentikasi",
+  },
   perpindahan_aset: {
     Ikon: ArrowLeftRight,
     kotak: "bg-blue-50 text-blue-600",
@@ -62,6 +74,17 @@ const TERJEMAHAN_LABEL = {
   jenis_data: "Jenis Data",
   kode_data: "Kode Data",
   nama_data: "Nama Data",
+  kode_target: "Kode Data",
+  nama_target: "Nama Data",
+
+  aksi: "Aksi",
+  modul: "Modul",
+  ringkasan: "Ringkasan",
+  nip: "NIP",
+  peran: "Peran",
+  jumlah: "Jumlah Unit",
+  daftar_barang: "Daftar Barang",
+  kondisi_pengembalian: "Kondisi Pengembalian",
 
   alasan: "Alasan",
   keterangan: "Keterangan",
@@ -141,6 +164,12 @@ const TERJEMAHAN_NILAI = {
 
   dipindah_ke_gudang: "Dipindah ke gudang",
   penghapusan_data: "Penghapusan data",
+  tambah_aset: "Tambah aset baru",
+  ubah_aset: "Perbarui data aset",
+  tambah_pengadaan: "Tambah pengadaan stok",
+  tambah_lokasi: "Tambah lokasi baru",
+  ubah_lokasi: "Perbarui data lokasi",
+  login: "Login pengguna",
 };
 
 /**
@@ -354,52 +383,49 @@ export default function DetailAktivitasDrawer({
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
 
-  const ambilDetail = useCallback(
-    async (signal) => {
-      if (!aktivitas?.id) return;
+  const aktivitasId = aktivitas?.id || "";
 
+  useEffect(() => {
+    if (!aktivitasId) return;
+
+    const controller = new AbortController();
+
+    async function muatDetail() {
       setLoading(true);
       setError(null);
       setDetail(null);
 
       try {
         const response = await getDetailAktivitas(
-          aktivitas.id,
-          signal
+          aktivitasId,
+          controller.signal
         );
 
-        if (signal.aborted) return;
+        if (controller.signal.aborted) return;
 
         setDetail(response.detail);
       } catch (err) {
         if (
-          signal.aborted ||
-          err.name === "AbortError"
+          controller.signal.aborted ||
+          err?.name === "AbortError"
         ) {
           return;
         }
 
         setError(
-          err.message || "Gagal memuat detail aktivitas."
+          err?.message || "Gagal memuat detail aktivitas."
         );
       } finally {
-        if (!signal.aborted) {
+        if (!controller.signal.aborted) {
           setLoading(false);
         }
       }
-    },
-    [aktivitas?.id]
-  );
+    }
 
-  useEffect(() => {
-    if (!aktivitas?.id) return;
-
-    const controller = new AbortController();
-
-    ambilDetail(controller.signal);
+    muatDetail();
 
     return () => controller.abort();
-  }, [aktivitas?.id, retry, ambilDetail]);
+  }, [aktivitasId, retry]);
 
   // Mengunci scroll ketika drawer dibuka.
   useEffect(() => {
@@ -464,7 +490,7 @@ export default function DetailAktivitasDrawer({
         className="absolute inset-y-0 right-0 flex w-full max-w-[440px] flex-col bg-white shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-5">
+        <div className="flex items-start gap-3 border-b border-slate-100 px-4 py-4 sm:px-5 sm:py-5">
           <span
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tampilan.kotak}`}
           >
@@ -480,7 +506,7 @@ export default function DetailAktivitasDrawer({
               id="judul-detail-aktivitas"
               className="mt-1 text-sm font-medium leading-6 text-slate-800"
             >
-              {aktivitas?.judul || tampilan.label}
+              {aktivitas?.judul || aktivitas?.ringkasan || tampilan.label}
             </h2>
 
             <p className="mt-1 text-xs text-slate-400">
@@ -499,7 +525,7 @@ export default function DetailAktivitasDrawer({
         </div>
 
         {/* Konten detail */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           {/* Loading */}
           {loading && (
             <div className="animate-pulse space-y-4">
@@ -538,13 +564,13 @@ export default function DetailAktivitasDrawer({
                   {entriDetail.map(([label, nilai]) => (
                     <div
                       key={label}
-                      className="flex items-start justify-between gap-4 px-3 py-2.5"
+                      className="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
                     >
-                      <dt className="shrink-0 text-xs text-slate-400">
+                      <dt className="shrink-0 text-[11px] text-slate-400 sm:text-xs">
                         {formatLabel(label)}
                       </dt>
 
-                      <dd className="max-w-[65%] whitespace-pre-wrap break-words text-right text-xs font-medium text-slate-800">
+                      <dd className="whitespace-pre-wrap break-words text-xs font-medium text-slate-800 sm:max-w-[65%] sm:text-right">
                         {formatNilai(nilai, label)}
                       </dd>
                     </div>

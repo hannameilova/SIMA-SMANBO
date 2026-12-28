@@ -270,9 +270,13 @@ export function hitungPratinjauDampakStok({
   stokTujuanList = [],
   jumlahPerStok = {},
   idLokasiTujuan,
+  namaLokasiTujuan = "",
   tandaiTidakLayak = false,
 }) {
   const tujuanIdNum = Number(idLokasiTujuan);
+  const tujuanGudang = namaLokasiTujuan
+    ? isLokasiGudang(namaLokasiTujuan)
+    : true;
   const totalAsalSebelum = stokAsalList.reduce(
     (sum, item) => sum + Number(item.jumlah || 0),
     0
@@ -308,7 +312,9 @@ export function hitungPratinjauDampakStok({
 
     const statusTujuan = tandaiTidakLayak
       ? "nonaktif"
-      : stok.status_penggunaan;
+      : !tujuanGudang
+        ? "aktif"
+        : stok.status_penggunaan;
 
     const keyTujuan = buildStockKey({
       id_pengadaan: stok.id_pengadaan,

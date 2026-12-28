@@ -1,7 +1,56 @@
 const db = require("../config/database");
 
+const escapeLike = (value) =>
+  String(value).replace(/[\\%_]/g, "\\$&");
+
 const getAllAset = async (search, kategori, lokasiId) => {
   const params = [];
+
+  const stokTersediaGlobalExpr = `
+    GREATEST(
+      COALESCE(
+        (
+          SELECT SUM(sl_aktif.jumlah)
+          FROM stok_lokasi sl_aktif
+          JOIN pengadaan_barang pb_aktif
+            ON sl_aktif.id_pengadaan = pb_aktif.id_pengadaan
+          WHERE pb_aktif.id_barang = b.id_barang
+            AND sl_aktif.status_penggunaan = 'aktif'
+            AND sl_aktif.kondisi = 'baik'
+        ),
+        0
+      )
+      -
+      COALESCE(
+        (
+          SELECT SUM(p.jumlah_pinjam)
+          FROM peminjaman p
+          WHERE p.id_barang = b.id_barang
+            AND p.status = 'dipinjam'
+        ),
+        0
+      ),
+      0
+    )
+  `;
+
+  const stokTersediaExpr = lokasiId
+    ? `
+      LEAST(
+        COALESCE(
+          SUM(
+            CASE
+              WHEN sl.status_penggunaan = 'aktif' AND sl.kondisi = 'baik'
+                THEN sl.jumlah
+              ELSE 0
+            END
+          ),
+          0
+        ),
+        ${stokTersediaGlobalExpr}
+      )
+    `
+    : stokTersediaGlobalExpr;
 
   let query = `
     SELECT
@@ -9,32 +58,31 @@ const getAllAset = async (search, kategori, lokasiId) => {
       b.kode_barang,
       b.nama_barang,
       b.kategori,
-      COALESCE(SUM(sl.jumlah), 0) AS total_jumlah,
-      COUNT(DISTINCT CASE WHEN sl.jumlah > 0 THEN sl.id_lokasi END) AS total_lokasi,
-
-      (
-        COALESCE(
-          (
-            SELECT SUM(sl_aktif.jumlah)
-            FROM stok_lokasi sl_aktif
-            JOIN pengadaan_barang pb_aktif
-              ON sl_aktif.id_pengadaan = pb_aktif.id_pengadaan
-            WHERE pb_aktif.id_barang = b.id_barang
-              AND sl_aktif.status_penggunaan = 'aktif'
-          ),
-          0
-        )
-        -
-        COALESCE(
-          (
-            SELECT SUM(p.jumlah_pinjam)
-            FROM peminjaman p
-            WHERE p.id_barang = b.id_barang
-              AND p.status = 'dipinjam'
-          ),
-          0
-        )
-      ) AS stok_tersedia
+      COALESCE(
+        SUM(
+          CASE
+            WHEN sl.status_penggunaan = 'aktif' THEN sl.jumlah
+            ELSE 0
+          END
+        ),
+        0
+      ) AS total_jumlah,
+      COALESCE(
+        SUM(
+          CASE
+            WHEN sl.status_penggunaan = 'nonaktif' THEN sl.jumlah
+            ELSE 0
+          END
+        ),
+        0
+      ) AS total_nonaktif,
+      COUNT(
+        DISTINCT CASE
+          WHEN sl.jumlah > 0 AND sl.status_penggunaan = 'aktif'
+            THEN sl.id_lokasi
+        END
+      ) AS total_lokasi,
+      (${stokTersediaExpr}) AS stok_tersedia
 
     FROM barang b
 
@@ -61,12 +109,12 @@ const getAllAset = async (search, kategori, lokasiId) => {
   if (search) {
     conditions.push(`
       (
-        b.kode_barang LIKE ?
-        OR b.nama_barang LIKE ?
+        b.kode_barang LIKE ? ESCAPE '\\\\'
+        OR b.nama_barang LIKE ? ESCAPE '\\\\'
       )
     `);
 
-    const keyword = `%${search}%`;
+    const keyword = `%${escapeLike(search)}%`;
 
     params.push(keyword, keyword);
   }
@@ -93,7 +141,7 @@ const getAllAset = async (search, kategori, lokasiId) => {
 
   if (lokasiId) {
     query += `
-      HAVING SUM(sl.jumlah) > 0
+      HAVING SUM(CASE WHEN sl.jumlah > 0 THEN sl.jumlah ELSE 0 END) > 0
     `;
   }
 
@@ -139,13 +187,13 @@ const getAllKategori = async () => {
 const getSummaryAset = async () => {
   const [rows] = await db.query(`
     SELECT
+      COUNT(DISTINCT b.id_barang) AS total_jenis_barang,
+
       COUNT(
         DISTINCT CASE
-          WHEN sl.id_stok IS NOT NULL THEN b.id_barang
+          WHEN sl.jumlah > 0 THEN sl.id_lokasi
         END
-      ) AS total_jenis_barang,
-
-      COUNT(DISTINCT sl.id_lokasi) AS total_ruangan,
+      ) AS total_ruangan,
 
       COALESCE(SUM(sl.jumlah), 0) AS total_unit_fisik,
 
@@ -219,9 +267,18 @@ const createAset = async ({
   distribusi,
 }) => {
   const connection = await db.getConnection();
+  let lockAcquired = false;
+  let transactionStarted = false;
 
   try {
+    // Kunci pembuatan kode_barang agar request paralel tidak menghasilkan kode duplikat
+    const [lockRows] = await connection.query(
+      "SELECT GET_LOCK('sima_generate_kode_barang', 10) AS locked"
+    );
+    lockAcquired = Number(lockRows?.[0]?.locked) === 1;
+
     await connection.beginTransaction();
+    transactionStarted = true;
 
     const items =
       Array.isArray(distribusi) && distribusi.length > 0
@@ -278,6 +335,7 @@ const createAset = async ({
         FROM barang
         WHERE LOWER(nama_barang) = LOWER(?)
         LIMIT 1
+        FOR UPDATE
       `,
       [nama_barang]
     );
@@ -286,17 +344,18 @@ const createAset = async ({
       const error = new Error(
         `Barang "${nama_barang}" sudah terdaftar dengan kode ${existingBarang[0].kode_barang}.`
       );
-      error.statusCode = 400;
+      error.statusCode = 409;
       throw error;
     }
 
-    // Generate kode barang
+    // Generate kode barang dengan penguncian baris terbaru
     const [lastBarang] = await connection.query(
       `
         SELECT kode_barang
         FROM barang
         ORDER BY id_barang DESC
         LIMIT 1
+        FOR UPDATE
       `
     );
 
@@ -305,7 +364,7 @@ const createAset = async ({
     if (lastBarang.length > 0) {
       const lastCode = lastBarang[0].kode_barang;
       const number = parseInt(
-        lastCode.replace("BRG-", ""),
+        String(lastCode).replace("BRG-", ""),
         10
       );
 
@@ -376,6 +435,7 @@ const createAset = async ({
     );
 
     await connection.commit();
+    transactionStarted = false;
 
     return {
       id_barang,
@@ -392,9 +452,20 @@ const createAset = async ({
       })),
     };
   } catch (error) {
-    await connection.rollback();
+    if (transactionStarted) {
+      await connection.rollback();
+    }
     throw error;
   } finally {
+    if (lockAcquired) {
+      try {
+        await connection.query(
+          "SELECT RELEASE_LOCK('sima_generate_kode_barang')"
+        );
+      } catch {
+        // Abaikan error pelepasan kunci saat koneksi ditutup
+      }
+    }
     connection.release();
   }
 };
@@ -654,9 +725,11 @@ const updateAset = async (id, { nama_barang, kategori }) => {
   );
 
   if (duplicate.length > 0) {
-    throw new Error(
+    const duplicateError = new Error(
       "Nama barang sudah digunakan oleh aset lain."
     );
+    duplicateError.statusCode = 409;
+    throw duplicateError;
   }
 
   await db.query(
@@ -714,12 +787,88 @@ async function deleteAset({
     if (asetRows.length === 0) {
       const error = new Error("Data aset tidak ditemukan.");
       error.code = "ASET_NOT_FOUND";
+      error.statusCode = 404;
       throw error;
     }
 
     const aset = asetRows[0];
 
-    // 2. Ambil identitas pengguna yang menghapus
+    // 2. Periksa keterkaitan aset dengan transaksi operasional (peminjaman, perpindahan, stok opname)
+    const [[referensiRow]] = await connection.query(
+      `SELECT
+        (SELECT COALESCE(SUM(jumlah_pinjam), 0)
+         FROM peminjaman
+         WHERE id_barang = ? AND status = 'dipinjam') AS sedang_dipinjam,
+        (SELECT COUNT(*) FROM peminjaman WHERE id_barang = ?) AS total_peminjaman,
+        (SELECT COUNT(*) FROM perpindahan_aset WHERE id_barang = ?) AS total_perpindahan,
+        (SELECT COUNT(*)
+         FROM stok_opname_detail sod
+         INNER JOIN stok_lokasi sl ON sl.id_stok = sod.id_stok
+         INNER JOIN pengadaan_barang pb ON pb.id_pengadaan = sl.id_pengadaan
+         WHERE pb.id_barang = ?) AS total_opname`,
+      [idBarang, idBarang, idBarang, idBarang]
+    );
+
+    if (Number(referensiRow?.sedang_dipinjam || 0) > 0) {
+      const error = new Error(
+        "Aset tidak dapat dihapus karena masih memiliki unit yang sedang dipinjam."
+      );
+      error.code = "ASET_BORROWED";
+      error.statusCode = 409;
+      throw error;
+    }
+
+    if (
+      Number(referensiRow?.total_peminjaman || 0) > 0 ||
+      Number(referensiRow?.total_perpindahan || 0) > 0 ||
+      Number(referensiRow?.total_opname || 0) > 0
+    ) {
+      const error = new Error(
+        "Aset tidak dapat dihapus karena sudah memiliki riwayat transaksi (peminjaman, perpindahan aset, atau stok opname)."
+      );
+      error.code = "ASET_HAS_REFERENCE";
+      error.statusCode = 409;
+      throw error;
+    }
+
+    // 3. Ambil snapshot stok fisik yang akan ikut terhapus agar tercatat di jejak audit penghapusan_data
+    const [stokSnapshotRows] = await connection.query(
+      `SELECT
+         l.nama_lokasi,
+         SUM(sl.jumlah) AS jumlah_lokasi
+       FROM stok_lokasi sl
+       INNER JOIN pengadaan_barang pb
+         ON pb.id_pengadaan = sl.id_pengadaan
+       INNER JOIN lokasi l
+         ON l.id = sl.id_lokasi
+       WHERE pb.id_barang = ?
+         AND sl.jumlah > 0
+       GROUP BY l.id, l.nama_lokasi
+       ORDER BY l.nama_lokasi ASC
+       FOR UPDATE`,
+      [idBarang]
+    );
+
+    const totalUnitTerhapus = stokSnapshotRows.reduce(
+      (acc, row) => acc + Number(row.jumlah_lokasi || 0),
+      0
+    );
+
+    let keteranganAudit = keterangan ? String(keterangan).trim() : "";
+    if (totalUnitTerhapus > 0) {
+      const rincianLokasi = stokSnapshotRows
+        .map((row) => `${row.nama_lokasi}: ${Number(row.jumlah_lokasi)} unit`)
+        .join(", ");
+      const infoStok = `Stok ikut terhapus: ${totalUnitTerhapus} unit (${rincianLokasi})`;
+      keteranganAudit = keteranganAudit
+        ? `${keteranganAudit} | ${infoStok}`
+        : infoStok;
+      if (keteranganAudit.length > 500) {
+        keteranganAudit = `${keteranganAudit.slice(0, 497)}...`;
+      }
+    }
+
+    // 4. Ambil identitas pengguna yang menghapus
     const [userRows] = await connection.query(
       `SELECT nip, nama
        FROM users
@@ -731,12 +880,13 @@ async function deleteAset({
     if (userRows.length === 0) {
       const error = new Error("Data pengguna tidak ditemukan.");
       error.code = "USER_NOT_FOUND";
+      error.statusCode = 401;
       throw error;
     }
 
     const pengguna = userRows[0];
 
-    // 3. Simpan catatan penghapusan
+    // 5. Simpan catatan penghapusan beserta snapshot stok yang ikut dihapus
     await connection.query(
       `INSERT INTO penghapusan_data (
         jenis_data,
@@ -754,7 +904,7 @@ async function deleteAset({
         aset.kode_barang,
         aset.nama_barang,
         alasan,
-        keterangan,
+        keteranganAudit || null,
         pengguna.nip,
         pengguna.nama,
       ]
@@ -805,6 +955,7 @@ async function deleteAset({
       );
 
       conflictError.code = "ASET_HAS_REFERENCE";
+      conflictError.statusCode = 409;
       throw conflictError;
     }
 

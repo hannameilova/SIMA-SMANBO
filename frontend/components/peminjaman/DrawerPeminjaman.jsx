@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   X,
   Search,
@@ -78,15 +78,12 @@ function SearchableSelect({
   const selected = options.find((opt) => opt.value === value);
 
   useEffect(() => {
-    if (!open) setQ("");
-  }, [open]);
-
-  useEffect(() => {
     if (!open) return;
 
     function handleClick(e) {
       if (!e.target.closest("[data-searchable-select]")) {
         setOpen(false);
+        setQ("");
       }
     }
 
@@ -100,7 +97,12 @@ function SearchableSelect({
       <button
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() =>
+          setOpen((v) => {
+            if (v) setQ("");
+            return !v;
+          })
+        }
         className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-blue-100 ${
           disabled
             ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400"
@@ -155,6 +157,7 @@ function SearchableSelect({
                     onClick={() => {
                       onChange(opt.value, opt);
                       setOpen(false);
+                      setQ("");
                     }}
                     className={`w-full px-3 py-2 text-left text-xs transition-colors hover:bg-blue-50 ${
                       opt.value === value
@@ -278,7 +281,7 @@ function TimePicker({
 
       {/* Dropdown Time Picker */}
       {open && (
-        <div className="absolute right-0 top-full z-[60] mt-2 w-[240px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute left-0 top-full z-[60] mt-2 w-full max-w-[260px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:left-auto sm:right-0 sm:w-[240px]">
           <div className="border-b border-slate-100 px-3 py-2.5">
             <p className="text-[11px] font-semibold text-slate-500">
               Pilih Waktu (24 Jam)
@@ -400,15 +403,20 @@ function FieldError({ pesan }) {
 }
 
 // Drawer Peminjaman
-export default function DrawerPeminjaman({
-  open,
+export default function DrawerPeminjaman(props) {
+  if (!props.open) return null;
+
+  return <DrawerPeminjamanContent {...props} />;
+}
+
+function DrawerPeminjamanContent({
   onClose,
   onBerhasil,
 }) {
   // Data master
   const [daftarBarang, setDaftarBarang] = useState([]);
   const [daftarLokasi, setDaftarLokasi] = useState([]);
-  const [loadingMaster, setLoadingMaster] = useState(false);
+  const [loadingMaster, setLoadingMaster] = useState(true);
   const [errorMaster, setErrorMaster] = useState("");
 
   // Form state
@@ -421,9 +429,13 @@ export default function DrawerPeminjaman({
   const [nomorSurat, setNomorSurat] = useState("");
   const [kategoriLainnya, setKategoriLainnya] = useState("");
   const [keperluan, setKeperluan] = useState("");
-  const [tanggalPinjam, setTanggalPinjam] = useState("");
-  const [jamPinjam, setJamPinjam] = useState("");
-  const [batasPengembalian, setBatasPengembalian] = useState("");
+  const [tanggalPinjam, setTanggalPinjam] = useState(() => hariIniISO());
+  const [jamPinjam, setJamPinjam] = useState(() =>
+    formatInputWaktu(jamSekarang())
+  );
+  const [batasPengembalian, setBatasPengembalian] = useState(() =>
+    hariIniISO()
+  );
   const [jamBatas, setJamBatas] = useState("");
 
   // Error per field
@@ -434,70 +446,43 @@ export default function DrawerPeminjaman({
   const [submitError, setSubmitError] = useState("");
 
   // Load master data saat drawer dibuka
-  const loadMaster = useCallback(async (signal) => {
-    setLoadingMaster(true);
-    setErrorMaster("");
-
-    try {
-      const [barang, lokasi] = await Promise.all([
-        getDaftarBarangPeminjaman(signal),
-        getDaftarLokasiPeminjaman(signal),
-      ]);
-
-      setDaftarBarang(barang);
-      setDaftarLokasi(lokasi);
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-
-      setErrorMaster(
-        err.message || "Gagal mengambil data master."
-      );
-    } finally {
-      setLoadingMaster(false);
-    }
-  }, []);
-
   useEffect(() => {
-    if (!open) return;
-
     const controller = new AbortController();
 
-    loadMaster(controller.signal);
+    async function loadMaster() {
+      setLoadingMaster(true);
+      setErrorMaster("");
 
-    // Set default waktu
-    setTanggalPinjam(hariIniISO());
-    setJamPinjam(formatInputWaktu(jamSekarang()));
-    setBatasPengembalian(hariIniISO());
-    setJamBatas("");
+      try {
+        const [barang, lokasi] = await Promise.all([
+          getDaftarBarangPeminjaman(controller.signal),
+          getDaftarLokasiPeminjaman(controller.signal),
+        ]);
+
+        if (!controller.signal.aborted) {
+          setDaftarBarang(barang);
+          setDaftarLokasi(lokasi);
+        }
+      } catch (err) {
+        if (controller.signal.aborted || err?.name === "AbortError") return;
+
+        setErrorMaster(
+          err.message || "Gagal mengambil data master."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingMaster(false);
+        }
+      }
+    }
+
+    loadMaster();
 
     return () => controller.abort();
-  }, [open, loadMaster]);
-
-  // Reset form ketika drawer ditutup
-  useEffect(() => {
-    if (open) return;
-
-    setIdBarang("");
-    setBarangTerpilih(null);
-    setJumlahPinjam("");
-    setIdLokasi("");
-    setKategoriPeminjam("");
-    setNamaPeminjam("");
-    setNomorSurat("");
-    setKategoriLainnya("");
-    setKeperluan("");
-    setTanggalPinjam("");
-    setJamPinjam("");
-    setBatasPengembalian("");
-    setJamBatas("");
-    setErrors({});
-    setSubmitError("");
-  }, [open]);
+  }, []);
 
   // Escape key
   useEffect(() => {
-    if (!open) return;
-
     function onKey(e) {
       if (e.key === "Escape" && !submitting) {
         onClose();
@@ -507,9 +492,7 @@ export default function DrawerPeminjaman({
     window.addEventListener("keydown", onKey);
 
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, onClose]);
-
-  if (!open) return null;
+  }, [submitting, onClose]);
 
   // Opsi barang untuk dropdown
   const opsiBarang = daftarBarang.map((b) => ({
@@ -701,9 +684,14 @@ export default function DrawerPeminjaman({
       />
 
       {/* Drawer */}
-      <div className="fixed right-0 top-0 z-50 flex h-screen w-full flex-col bg-white shadow-2xl sm:w-[560px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Catat Peminjaman"
+        className="fixed right-0 top-0 z-50 flex h-dvh w-full flex-col bg-white shadow-2xl sm:w-[560px]"
+      >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
           <h2 className="text-sm font-bold text-slate-900">
             Catat Peminjaman
           </h2>
@@ -721,7 +709,7 @@ export default function DrawerPeminjaman({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           {/* Error master */}
           {errorMaster && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
@@ -874,6 +862,7 @@ export default function DrawerPeminjaman({
               <FieldLabel label="Nama Peminjam" required>
                 <input
                   type="text"
+                  maxLength={100}
                   value={namaPeminjam}
                   onChange={(e) => {
                     setNamaPeminjam(e.target.value);
@@ -899,6 +888,7 @@ export default function DrawerPeminjaman({
                 >
                   <input
                     type="text"
+                    maxLength={100}
                     value={nomorSurat}
                     onChange={(e) => {
                       setNomorSurat(e.target.value);
@@ -924,6 +914,7 @@ export default function DrawerPeminjaman({
                 >
                   <input
                     type="text"
+                    maxLength={100}
                     value={kategoriLainnya}
                     onChange={(e) => {
                       setKategoriLainnya(e.target.value);
@@ -946,6 +937,7 @@ export default function DrawerPeminjaman({
             <FieldSection judul="Informasi Penggunaan">
               <FieldLabel label="Keperluan" required>
                 <textarea
+                  maxLength={255}
                   value={keperluan}
                   onChange={(e) => {
                     setKeperluan(e.target.value);
@@ -1005,7 +997,7 @@ export default function DrawerPeminjaman({
 
             {/* WAKTU PEMINJAMAN */}
             <FieldSection judul="Waktu Peminjaman">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldLabel label="Tanggal Pinjam" required>
                   <input
                     type="date"
@@ -1094,7 +1086,7 @@ export default function DrawerPeminjaman({
         </div>
 
         {/* Footer */}
-        <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-4">
+        <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex gap-3">
             <button
               type="button"
