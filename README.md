@@ -2,8 +2,7 @@
 
 Aplikasi web responsif untuk pengelolaan inventaris sarana dan prasarana sekolah secara terpusat di **SMAN 1 Bojonggede**. SIMA menggantikan alur pencatatan manual berbasis kertas dan lembar kerja Excel terpisah dengan satu basis data relasional terpusat yang dapat diakses melalui desktop maupun ponsel.
 
-- **Laman Produksi:** https://sima-smanbo.vercel.app
-- **Repositori GitHub:** https://github.com/hannameilova/SIMA-SMANBO
+**Laman Produksi:** https://sima-smanbo.vercel.app
 
 ---
 
